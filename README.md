@@ -78,6 +78,7 @@ Each skill links to its own README with full documentation: what it does, usage,
 
 | Skill | What it does |
 | ----- | ------------ |
+| [bug-buster](skills/bug-buster/) | Reviews a branch or PR for real bugs only, each with a concrete failure scenario, and keeps a per-branch ledger of fixed, accepted, and rejected findings, so repeat reviews converge on zero. |
 | [keepup](skills/keepup/) | Audits the setup of the agent it runs in (the agent, its skills, MCP servers, plugins, hooks, helper CLIs, config) for updates, deprecations, and stale items, then applies the fixes you approve. |
 
 ## Why These Skills?
