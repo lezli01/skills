@@ -80,6 +80,7 @@ Each skill links to its own README with full documentation: what it does, usage,
 | ----- | ------------ |
 | [bug-buster](skills/bug-buster/) | Reviews a branch or PR for real bugs only, each with a concrete failure scenario, and keeps a per-branch ledger of fixed, accepted, and rejected findings, so repeat reviews converge on zero. |
 | [keepup](skills/keepup/) | Audits the setup of the agent it runs in (the agent, its skills, MCP servers, plugins, hooks, helper CLIs, config) for updates, deprecations, and stale items, then applies the fixes you approve. |
+| [mentor-me](skills/mentor-me/) | Teaches you a codebase through a branch, PR, ticket, file, or concept: domain first, abbreviations written out, at your seniority level, with a local profile so each lesson builds on the last. |
 
 ## Why These Skills?
 
