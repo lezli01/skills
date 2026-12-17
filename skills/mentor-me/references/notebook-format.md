@@ -27,11 +27,11 @@ Level: medior · Since: 2026-12-02 · Sessions: 7 · Last level check: session 0
 ```
 
 - **Level**: `junior`, `medior`, or `senior`. Change it only when the learner asks.
-- **Sessions**: the number of lessons recorded. **Last level check**: the session number of the last level-review
+- **Sessions**: the number of lessons started (counted when the lesson file is written). **Last level check**: the session number of the last level-review
   suggestion; suggest again only 10 or more sessions later.
 - **Concepts taught**: one entry per concept, with its kind (`domain`, `code`, `architecture`, `pattern`, or
   `tooling`), a one-line meaning, the lessons that taught it, and a status:
-  - `taught`: explained, never quizzed.
+  - `taught`: explained in a walkthrough step the learner walked, never quizzed.
   - `solid`: answered correctly in a quiz.
   - `shaky`: missed in a quiz; the next lesson that uses it explains it again in full, then sets it back to `taught`.
 
@@ -61,6 +61,16 @@ Add `-2`, `-3`, … when the name is taken.
 
 Date: 2026-12-16 · Level: medior · Topic: branch changes · Head: 3f2a9c1
 
+## Walkthrough
+
+- [x] 1. Why refunds need a saga
+- [x] 2. Where it sits: billing and payments
+- [ ] 3. Hierarchy: `RefundSaga` and its steps (Refund saga, `PaymentGateway` interface)
+- [ ] 4. How it works (1/2): from the API (Application Programming Interface) call to the saga
+- [ ] 5. How it works (2/2): the provider call and the ledger write
+- [ ] 6. Patterns and conventions: ports and adapters
+- [ ] 7. Wrap-up: watch-outs, sources, quiz
+
 ## Why
 ## Domain terms
 ## Where it sits
@@ -71,6 +81,11 @@ Date: 2026-12-16 · Level: medior · Topic: branch changes · Head: 3f2a9c1
 ## Sources
 ```
 
-The sections and their content are the chat lesson's, with each diagram drawn in Mermaid instead of ASCII (a
+**Walkthrough** is the plan the chat follows, one step per reply: each line is a step's number and short name, with
+the concepts it teaches in parentheses when the name does not already say them. Tick a step when its reply is sent.
+A lesson with unticked steps is unfinished, and `/mentor-me continue` resumes the most recent one. **Head** is the
+short commit the lesson was studied at; a resume compares it with the current one.
+
+The other sections hold the full lesson that the steps teach, with each diagram drawn in Mermaid instead of ASCII (a
 `classDiagram` for the hierarchy, a `flowchart` or `sequenceDiagram` for the flow). The abbreviation rule applies again
 within the file: it must read on its own.
