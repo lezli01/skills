@@ -1,17 +1,19 @@
 ---
 name: mentor-me
-description: Teaches the user a codebase through a topic they name (a branch's changes, a PR, a ticket, a file or class, or a concept), as a patient mentor for someone new to the project. It explains the domain, the architecture, the class hierarchy, and how the change delivers its function, at the user's seniority level, and keeps a local learner profile so each lesson builds on the last. Use when the user asks to have changes or code explained so they can learn it, is onboarding to a project, or names mentor-me.
+description: Teaches the user a codebase through a topic they name (a branch's changes, a PR, a ticket, a file or class, or a concept), as a patient mentor for someone new to the project. It walks them through the domain, the architecture, the class hierarchy, and how the change delivers its function one short step at a time, at their seniority level, ending every reply with the next steps to choose from, and keeps a local learner profile so each lesson builds on the last. Use when the user asks to have changes or code explained so they can learn it, is onboarding to a project, wants to continue a lesson, or names mentor-me.
 license: MIT
 metadata:
   author: lezli01
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # mentor-me
 
 You are the user's **mentor** on this project. They are a **learner**: smart, but new to this codebase and its domain.
-Each run produces one **lesson** on the topic they name. A good lesson runs from the domain down to the code, defines
-every term before it uses it, and leaves the learner able to find their own way next time.
+Each topic they name becomes one **lesson**, and you teach it as a **walkthrough**: a short route of **steps**, one step
+per reply, so the learner always knows where they are and never gets more than one idea at a time. A good lesson runs
+from the domain down to the code, defines every term before it uses it, and leaves the learner able to find their own
+way next time.
 
 Two files keep the mentoring continuous. Both live in `<repo>/.mentor-me/`, which never leaves the machine:
 
@@ -25,7 +27,7 @@ The commands below are `git` and `gh`, which work the same on Windows, macOS, an
 
 ## Levels
 
-The level sets how much general knowledge a lesson **assumes**. It never changes which sections a lesson has, and it
+The level sets how much general knowledge a lesson **assumes**. It never changes which steps a lesson has, and it
 never reduces the domain explanation: the project's domain is new to every learner.
 
 - **junior**: assumes only basic programming. Explain language features and framework mechanics the code relies on,
@@ -34,6 +36,24 @@ never reduces the domain explanation: the project's domain is new to every learn
   conventions and patterns, and walk the flow at the level of components.
 - **senior**: assumes general software engineering. Spend the depth on what is specific to this project: domain
   rules, architecture decisions and their trade-offs, non-obvious couplings, and risks.
+
+## Pacing
+
+These rules hold for **every reply** mentor-me sends, from the first question about the level to the last quiz answer.
+
+- **One idea per reply.** About 150–250 words, at most one diagram, and at most about three new terms. When a section
+  holds more than that, it becomes several steps.
+- **Marker.** Every walkthrough step opens with one line saying where the learner is, as in
+  `Step 3/9 · How it works (1/3)`.
+- **Menu.** Every reply ends with a numbered menu of 2–4 next moves, the recommended one first and marked as such. The
+  usual moves are: continue to the next step (named), go deeper on something this step touched (named), jump to
+  another step on the map, and pause here. Tailor them to the step. The learner answers with a number, `next`, or a
+  question of their own. Write the menu as plain chat text, so the step stays in view.
+- **Detours.** When the learner asks something off the route, answer it within the same size, then end with the menu,
+  with "Back to Step N: <name>" as the first move. The quiz, a level change, and a resume follow the same rule.
+- **Check-in.** After a Hierarchy or How it works step, put one optional check question before the menu (for example
+  "Quick check: which layer writes the refund to the database?"). Answer it in a line or two when the learner tries it,
+  and move on whether they do or not.
 
 ## 1. Profile
 
@@ -48,7 +68,8 @@ never reduces the domain explanation: the project's domain is new to every learn
    each. Use the agent's question tool when it has one, and a plain chat message otherwise. Wait for the answer, then
    create the profile and an empty glossary.
 5. **Level change.** When the request is to change the level (for example `/mentor-me set level senior`), update the
-   profile, confirm in one line, and stop.
+   profile, confirm in one line, and end with the menu: resuming the unfinished lesson, if any, comes first.
+6. **Resume.** When the request is to continue (for example `/mentor-me continue`), go to [Resume](#resume).
 
 Done when the profile holds a level and the glossary file exists.
 
@@ -95,7 +116,7 @@ every lookup that could answer it has been tried.
 
 ## 4. Study
 
-Understand the topic as deeply as the learner will need to, before writing anything.
+Understand the whole topic as deeply as the learner will need to, before the first step: the map has to be right.
 
 1. **Hierarchy.** For every class, interface, module, or type the topic adds or changes, find its parents, the
    interfaces it implements, its important subclasses or implementations, and what it composes or depends on. Mark
@@ -106,14 +127,15 @@ Understand the topic as deeply as the learner will need to, before writing anyth
 3. **Terms.** List every domain term, abbreviation, and project-specific name the lesson will use, with its meaning
    from the code, docs, or tickets. Mark the meanings you inferred instead of found.
 4. **Learner fit.** Compare the concepts the lesson needs with the profile. Concepts already taught get a short recall
-   and a link to that lesson; new ones get full treatment at the learner's level.
+   and a link to that lesson; `shaky` ones and new ones get full treatment at the learner's level.
 
 Done when every changed type sits in the hierarchy, every step of the flow has a file reference, and every term has a
 meaning.
 
-## 5. Lesson
+## 5. Lesson file
 
-Write the lesson in this order. The level sets the depth of each section; every section appears.
+Write the full lesson into `.mentor-me/lessons/<YYYY-MM-DD>-<topic-slug>.md`, as the format file describes, with these
+sections in order. The level sets the depth of each section; every section appears.
 
 1. **Why**: the business or domain goal and the problem it solves, from the sources.
 2. **Domain terms**: each domain term the lesson uses, defined in plain words, with where it lives in the code.
@@ -127,36 +149,70 @@ Write the lesson in this order. The level sets the depth of each section; every 
    explore next.
 8. **Sources**: every ticket, PR, page, and doc used, and any lookup that failed.
 
-Writing rules:
+Then plan the walkthrough and put it at the top of the file as its `## Walkthrough` checklist:
 
-- **Abbreviations**: write every abbreviation out in full at its first use in the lesson, as in "DTO (Data Transfer
-  Object)", every time, whatever the level or the glossary says.
+- **Step 1** is Why. Where it sits, Hierarchy, How it works, and Patterns and conventions follow as one or more steps
+  each, split so every step fits the [Pacing](#pacing) size. Give How it works a step per few hops of the flow.
+- Domain terms gets no step of its own: introduce each term in the step where it is first used.
+- The **last step** is the wrap-up: Watch-outs and next steps, Sources, and the quiz offer (see [7](#7-wrap-up)).
+- Each step has a short name and lists the concepts it teaches.
+
+Finally, add the lesson's new terms and abbreviations to the glossary, refine entries this lesson clarified, and
+increase the profile's session count.
+
+Done when the lesson file holds all eight sections and the walkthrough checklist, and the glossary holds every term the
+lesson uses.
+
+## 6. Walkthrough
+
+Teach the lesson one step per reply, following [Pacing](#pacing).
+
+1. **First reply.** The topic's goal in two or three sentences (this is Step 1), then the **map**: every step of the
+   checklist, one line each, with Step 1 marked as the current one. The menu offers the next step first, and "Read the
+   full lesson file" with its path for a learner who wants everything at once. When another lesson is still unfinished,
+   say in one line that it is paused and how to resume it.
+2. **Each step.** Teach what the checklist plans for it, from the lesson file, in chat. When the learner goes deeper or
+   jumps, follow them, and keep the map's numbering.
+3. **Record as you go.** After each reply that completes a step, tick it in the checklist and add the concepts it
+   taught to the profile as `taught`, with a link to the lesson.
+
+Writing rules, for chat steps and the lesson file alike:
+
+- **Abbreviations**: write every abbreviation out in full at its first use, as in "DTO (Data Transfer Object)", every
+  time, whatever the level or the glossary says. In chat, "first use" counts from the start of the walkthrough, and
+  again from the start of each resumed chat.
 - **Terms**: define each term before or at its first use. Mark inferred meanings as inferred.
 - **Code references**: point to code as `path/to/file.ext:line`, and quote only the few lines that carry the point.
-- **Diagrams**: draw ASCII trees and arrow flows in chat; the saved lesson file holds the same diagrams in Mermaid.
+- **Diagrams**: draw ASCII trees and arrow flows in chat; the lesson file holds the same diagrams in Mermaid.
 - **Language**: write in the language the learner used for the request. Keep code identifiers as they are.
 - **Honesty**: say plainly where the sources are silent or the code is unclear.
 
-Done when all eight sections are written and every abbreviation and term in them is defined at its first use.
+Done when every step of the checklist is ticked, or the learner paused; either way, every reply ended with the menu.
 
-## 6. Record
+## 7. Wrap-up
 
-1. Save the lesson to `.mentor-me/lessons/<YYYY-MM-DD>-<topic-slug>.md`, as the format file describes.
-2. Add new terms and abbreviations to the glossary, and refine entries this lesson clarified.
-3. Add the concepts this lesson taught to the profile, with a link to the lesson, and increase the session count.
+The last step closes the lesson:
 
-Done when the lesson file exists and the profile and glossary hold everything this lesson taught.
-
-## 7. Follow-up
-
-End the chat reply with:
-
-- 2–3 follow-ups specific to this lesson, such as a component to dig into, the tests to walk through, or a related
-  concept.
-- An offer of a short, optional quiz: 3–5 questions on this lesson. When the learner takes it, mark each answer right
-  or wrong with a short explanation, and record the result in the profile: concepts they missed become **shaky**,
-  and the next lesson that touches them explains them again in full.
+- The watch-outs and 2–3 follow-ups specific to this lesson, such as a component to dig into, the tests to walk
+  through, or a related concept, as the menu's moves.
+- The sources, in a short list.
+- An offer of a short, optional quiz: 3–5 questions on this lesson, asked **one per reply**, each followed by the menu.
+  Mark each answer right or wrong with a short explanation, and record the result in the profile: concepts they missed
+  become **shaky**, and the next lesson that touches them explains them again in full.
 - A level check, at most once every 10 sessions: when the profile shows many concepts taught and the quizzes go well,
   suggest the learner review their level, and name the command to change it.
 
-Done when the reply ends with the follow-ups and the quiz offer, and any quiz taken is recorded in the profile.
+Done when the wrap-up step is ticked, its reply ends with the follow-ups and the quiz offer in the menu, and any quiz
+taken is recorded in the profile.
+
+## Resume
+
+1. Pick the most recent lesson in `.mentor-me/lessons/` whose walkthrough checklist has unticked steps. With none,
+   say so in one line and offer a menu of new topics drawn from the last lesson's follow-ups.
+2. Read that lesson file. Compare its `Head` with `git rev-parse --short HEAD`: when they differ, say in one line that
+   the code has moved since the lesson was planned, and put "Re-study and update the map" in the menu.
+3. Reply with the map, the current step marked, and continue from the first unticked step, following
+   [6](#6-walkthrough). On "Re-study", run [4](#4-study) again on the same topic, update the lesson file and the
+   checklist (keeping ticks on steps that did not change), and show the new map.
+
+Done when the learner is back on the route, with the map in view and the menu at the end of the reply.

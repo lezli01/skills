@@ -7,6 +7,9 @@ you're new here and teaches:
 - 🧭 **From the domain down.** Every lesson starts with why the change or code exists, using the ticket, the PR, and
   any docs it can find, then goes through the architecture, the class hierarchy, and the step-by-step flow that delivers
   the function.
+- 🪜 **One step at a time.** A lesson is a guided walkthrough: it opens with a short map of the route, each reply
+  teaches one idea and says where you are (`Step 3/9 · How it works (1/3)`), and every reply ends with a numbered menu
+  of next steps, so you're never lost and never buried. Ask a side question any time; the menu brings you back.
 - 📖 **No unexplained jargon.** Every abbreviation is written out in full at its first use ("DTO (Data Transfer
   Object)"), every domain term is defined, and guessed meanings are marked as guesses.
 - 🎚️ **At your level.** You pick junior, medior, or senior once per project. That sets how much general knowledge a
@@ -41,15 +44,28 @@ From the repo you're learning:
 > /mentor-me ABC-123
 > /mentor-me src/billing/RefundService.ts
 > /mentor-me how does authentication work here?
+> /mentor-me continue
 > /mentor-me set level senior
 ```
 
 With no topic, it explains the current branch's changes against the main branch. The first run in a repo asks your
 level.
 
-Each lesson has the same eight sections: **Why**, **Domain terms**, **Where it sits**, **Hierarchy**, **How it
-works**, **Patterns and conventions**, **Watch-outs and next steps**, and **Sources**. It ends with a few follow-ups
-to dig into and an offer of a short quiz. Lessons are written in the language you ask in.
+mentor-me studies the topic first, then walks you through it in short steps: **Why**, **Where it sits**,
+**Hierarchy**, **How it works**, and **Patterns and conventions**, with domain terms explained as they come up, and a
+wrap-up with watch-outs, sources, follow-ups, and an offer of a short quiz. Each reply ends with a menu like this one:
+
+```
+1. Next: How it works (1/3), from the API call to the saga (recommended)
+2. Go deeper: why RefundSaga is a saga and not a transaction
+3. Jump to another step on the map
+4. Pause here
+```
+
+Answer with a number, `next`, or your own question. The full lesson is saved as a file from the start, so you can also
+read it all at once in your editor. Stop whenever you like: `/mentor-me continue`, even in a new chat, resumes the
+latest unfinished lesson where you left off, and tells you if the code has changed since. Lessons are written in the
+language you ask in.
 
 ## The notebook
 
@@ -59,7 +75,7 @@ Everything mentor-me remembers lives in `.mentor-me/` at the repo root:
 .mentor-me/
   profile.md          # your level and every concept taught (taught / solid / shaky)
   glossary.md         # the project's domain terms and abbreviations
-  lessons/            # every lesson, with Mermaid diagrams for your IDE or Markdown viewer
+  lessons/            # every lesson and its walkthrough progress, with Mermaid diagrams for your IDE or Markdown viewer
 ```
 
 On the first run, mentor-me adds `.mentor-me/` to the repo's local git exclude file (`.git/info/exclude`), so it is
