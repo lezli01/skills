@@ -63,13 +63,19 @@ Date: 2026-12-16 · Level: medior · Topic: branch changes · Head: 3f2a9c1
 
 ## Walkthrough
 
-- [x] 1. Why refunds need a saga
-- [x] 2. Where it sits: billing and payments
-- [ ] 3. Hierarchy: `RefundSaga` and its steps (Refund saga, `PaymentGateway` interface)
-- [ ] 4. How it works (1/2): from the API (Application Programming Interface) call to the saga
-- [ ] 5. How it works (2/2): the provider call and the ledger write
-- [ ] 6. Patterns and conventions: ports and adapters
-- [ ] 7. Wrap-up: watch-outs, sources, quiz
+- [x] 1. Why refunds need a saga · teaches: Refund saga (domain) · needs: none
+  - Covered: a refund undoes a payment in several steps; each step has an undo; ABC-123 asks for partial refunds.
+- [x] 2. Where it sits: billing and payments · teaches: billing module, PSP (Payment Service Provider) · needs: Refund
+  saga
+  - Covered: billing owns refunds and calls payments through the PSP; diagram of billing → payments → PSP.
+- [ ] 3. Hierarchy: `RefundSaga` and its steps · teaches: `RefundSaga`, `PaymentGateway` interface · needs: Refund saga,
+  billing module
+- [ ] 4. How it works (1/2): from the API (Application Programming Interface) call to the saga · teaches:
+  `RefundController` · needs: `RefundSaga`
+- [ ] 5. How it works (2/2): the provider call and the ledger write · teaches: Ledger entry · needs: `PaymentGateway`
+  interface, PSP
+- [ ] 6. Patterns and conventions: ports and adapters · teaches: ports and adapters · needs: `PaymentGateway` interface
+- [ ] 7. Wrap-up: watch-outs, sources, quiz · needs: steps 1–6
 
 ## Why
 ## Domain terms
@@ -81,11 +87,15 @@ Date: 2026-12-16 · Level: medior · Topic: branch changes · Head: 3f2a9c1
 ## Sources
 ```
 
-**Walkthrough** is the plan the chat follows, one step per reply: each line is a step's number and short name, with
-the concepts it teaches in parentheses when the name does not already say them. Tick a step when its reply is sent.
+**Walkthrough** is the plan the chat follows, one step per reply: each line is a step's number and short name, the
+concepts it `teaches`, and the concepts it `needs`, each of which an earlier step teaches, the profile holds, or the
+level assumes. Tick a step when its reply is sent, and add a `Covered:` line under it with the concepts and key facts
+the reply actually explained, including bridges and deeper detours. Check questions, quizzes, and recaps draw only on
+`Covered:` lines.
 A lesson with unticked steps is unfinished, and `/mentor-me continue` resumes the most recent one. **Head** is the
 short commit the lesson was studied at; a resume compares it with the current one.
 
 The other sections hold the full lesson that the steps teach, with each diagram drawn in Mermaid instead of ASCII (a
-`classDiagram` for the hierarchy, a `flowchart` or `sequenceDiagram` for the flow). The abbreviation rule applies again
+`classDiagram` for the hierarchy, a `flowchart` or `sequenceDiagram` for the flow), and the key code snippets, each
+under its `path/to/file.ext:12-26` citation. Line numbers refer to the Head commit. The abbreviation rule applies again
 within the file: it must read on its own.

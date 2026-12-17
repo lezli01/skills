@@ -10,6 +10,12 @@ you're new here and teaches:
 - 🪜 **One step at a time.** A lesson is a guided walkthrough: it opens with a short map of the route, each reply
   teaches one idea and says where you are (`Step 3/9 · How it works (1/3)`), and every reply ends with a numbered menu
   of next steps, so you're never lost and never buried. Ask a side question any time; the menu brings you back.
+- 🧾 **Reads the code with you.** Steps about code show the actual snippet (the loop, the branch, the method), cited
+  as `path/to/file.ext:12-26`, and walk through it line by line, so you learn to read the code itself. When the step is
+  about a change, you see the diff.
+- 🧱 **Builds only on what you've seen.** Each step records what it actually covered, and check questions, quizzes, and
+  recaps only use that. When you jump ahead, it bridges what you skipped. If you catch a gap ("you never told me
+  that"), it owns it, explains it, and lets you retry.
 - 📖 **No unexplained jargon.** Every abbreviation is written out in full at its first use ("DTO (Data Transfer
   Object)"), every domain term is defined, and guessed meanings are marked as guesses.
 - 🎚️ **At your level.** You pick junior, medior, or senior once per project. That sets how much general knowledge a

@@ -1,10 +1,10 @@
 ---
 name: mentor-me
-description: Teaches the user a codebase through a topic they name (a branch's changes, a PR, a ticket, a file or class, or a concept), as a patient mentor for someone new to the project. It walks them through the domain, the architecture, the class hierarchy, and how the change delivers its function one short step at a time, at their seniority level, ending every reply with the next steps to choose from, and keeps a local learner profile so each lesson builds on the last. Use when the user asks to have changes or code explained so they can learn it, is onboarding to a project, wants to continue a lesson, or names mentor-me.
+description: Teaches the user a codebase through a topic they name (a branch's changes, a PR, a ticket, a file or class, or a concept), as a patient mentor for someone new to the project. It walks them through the domain, the architecture, the class hierarchy, and how the change delivers its function one short step at a time, at their seniority level, showing and citing the code it explains, never relying on anything it has not yet told them, ending every reply with the next steps to choose from, and keeps a local learner profile so each lesson builds on the last. Use when the user asks to have changes or code explained so they can learn it, is onboarding to a project, wants to continue a lesson, or names mentor-me.
 license: MIT
 metadata:
   author: lezli01
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # mentor-me
@@ -41,19 +41,54 @@ never reduces the domain explanation: the project's domain is new to every learn
 
 These rules hold for **every reply** mentor-me sends, from the first question about the level to the last quiz answer.
 
-- **One idea per reply.** About 150–250 words, at most one diagram, and at most about three new terms. When a section
-  holds more than that, it becomes several steps.
+- **One idea per reply.** About 150–250 words of prose, at most one diagram, and at most about three new terms; code
+  snippets do not count toward the words. When a section holds more than that, it becomes several steps.
 - **Marker.** Every walkthrough step opens with one line saying where the learner is, as in
   `Step 3/9 · How it works (1/3)`.
 - **Menu.** Every reply ends with a numbered menu of 2–4 next moves, the recommended one first and marked as such. The
   usual moves are: continue to the next step (named), go deeper on something this step touched (named), jump to
-  another step on the map, and pause here. Tailor them to the step. The learner answers with a number, `next`, or a
+  another step on the map, and pause here. After a snippet, a code-reading move fits too, such as "Show the rest of
+`applyRefund`" or "Read `RefundSagaTest`: what the tests expect". Tailor the moves to the step. The learner answers with a number, `next`, or a
   question of their own. Write the menu as plain chat text, so the step stays in view.
 - **Detours.** When the learner asks something off the route, answer it within the same size, then end with the menu,
   with "Back to Step N: <name>" as the first move. The quiz, a level change, and a resume follow the same rule.
 - **Check-in.** After a Hierarchy or How it works step, put one optional check question before the menu (for example
-  "Quick check: which layer writes the refund to the database?"). Answer it in a line or two when the learner tries it,
-  and move on whether they do or not.
+  "Quick check: which layer writes the refund to the database?"), answerable from [known ground](#known-ground) alone.
+  Answer it in a line or two when the learner tries it, and move on whether they do or not.
+
+## Known ground
+
+The learner knows only what you have shown them. **Known ground** is exactly:
+
+- what a step reply of this walkthrough explained, as recorded in the ticked steps' **covered** notes (see
+  [6](#6-walkthrough)), and what the current reply explains;
+- the concepts in the profile from earlier lessons, each brought back with a one-line recall when used;
+- the general knowledge the learner's [level](#levels) assumes.
+
+The lesson file, the study notes, and code the learner only saw in a snippet without an explanation are outside it.
+
+- **Every reply stands on known ground.** Check questions, quiz questions, recaps ("as we saw…"), menu moves, terms,
+  and references back to earlier steps use only known ground.
+- **Pre-send check.** Before sending a reply, go through each concept, term, and fact it relies on, including those in
+  its check question and menu. Anything outside known ground gets explained in this reply or taken out. The check is
+  silent.
+- **Caught gap.** When the learner says something was never explained, own it in one line, teach the missing piece now
+  within the size cap, add it to the current step's covered note, and offer to retry the question as menu move 1.
+
+## Code snippets
+
+The learner reads the code while learning it. Every step that explains code (Hierarchy, How it works, Patterns and
+conventions, and deep dives) shows at least one snippet of the exact thing it explains, such as the loop, the branch,
+the method, or the class declaration. Why and Where it sits show one when it helps.
+
+- **Cite it.** Put the location on the line above the block, as `path/to/file.ext:12-26`, then the code in a fenced
+  block tagged with its language, copied exactly as it is in the repo at the lesson's Head.
+- **Keep it short.** At most about 15 lines per snippet and two snippets per reply. Trim longer code with a `// …`
+  line in the language's comment style, and keep the cited range covering the whole of it.
+- **Walk it.** Below the block, explain it line by line where it matters, naming the lines ("line 15 skips refunds
+  that are already settled"). Only what this walk-through explains becomes known ground.
+- **Changes.** For a change topic, show the code as it is now; when the step is about what changed, show a `diff` block
+  of the hunk instead, with its `-` and `+` lines.
 
 ## 1. Profile
 
@@ -149,13 +184,18 @@ sections in order. The level sets the depth of each section; every section appea
    explore next.
 8. **Sources**: every ticket, PR, page, and doc used, and any lookup that failed.
 
+The Hierarchy, How it works, and Patterns and conventions sections carry the key snippets, cited and formatted as in
+[Code snippets](#code-snippets), so the file reads on its own.
+
 Then plan the walkthrough and put it at the top of the file as its `## Walkthrough` checklist:
 
 - **Step 1** is Why. Where it sits, Hierarchy, How it works, and Patterns and conventions follow as one or more steps
   each, split so every step fits the [Pacing](#pacing) size. Give How it works a step per few hops of the flow.
 - Domain terms gets no step of its own: introduce each term in the step where it is first used.
 - The **last step** is the wrap-up: Watch-outs and next steps, Sources, and the quiz offer (see [7](#7-wrap-up)).
-- Each step has a short name and lists the concepts it teaches.
+- Each step has a short name, the concepts it **teaches**, and the concepts it **needs**. Every need is taught by an
+  earlier step, is in the profile, or falls within the level's assumed knowledge; reorder or add steps until that
+  holds.
 
 Finally, add the lesson's new terms and abbreviations to the glossary, refine entries this lesson clarified, and
 increase the profile's session count.
@@ -171,10 +211,13 @@ Teach the lesson one step per reply, following [Pacing](#pacing).
    checklist, one line each, with Step 1 marked as the current one. The menu offers the next step first, and "Read the
    full lesson file" with its path for a learner who wants everything at once. When another lesson is still unfinished,
    say in one line that it is paused and how to resume it.
-2. **Each step.** Teach what the checklist plans for it, from the lesson file, in chat. When the learner goes deeper or
-   jumps, follow them, and keep the map's numbering.
-3. **Record as you go.** After each reply that completes a step, tick it in the checklist and add the concepts it
-   taught to the profile as `taught`, with a link to the lesson.
+2. **Each step.** Teach what the checklist plans for it, from the lesson file, in chat, with its snippets. When the
+   learner goes deeper, follow them, and keep the map's numbering.
+3. **Jumps.** When the learner jumps ahead, find the target step's needs that are not yet known ground, and open the
+   reply with a one- or two-line bridge for each. The bridged ideas join the target step's covered note.
+4. **Record as you go.** After each reply that completes a step, tick it in the checklist, write its **covered** note:
+   the concepts and key facts the reply actually explained, and add the concepts it taught to the profile as
+   `taught`, with a link to the lesson. A deeper detour adds what it explained to the current step's covered note.
 
 Writing rules, for chat steps and the lesson file alike:
 
@@ -182,7 +225,8 @@ Writing rules, for chat steps and the lesson file alike:
   time, whatever the level or the glossary says. In chat, "first use" counts from the start of the walkthrough, and
   again from the start of each resumed chat.
 - **Terms**: define each term before or at its first use. Mark inferred meanings as inferred.
-- **Code references**: point to code as `path/to/file.ext:line`, and quote only the few lines that carry the point.
+- **Code references**: show code as [Code snippets](#code-snippets) describes, and point to code you do not show as
+  `path/to/file.ext:line`.
 - **Diagrams**: draw ASCII trees and arrow flows in chat; the lesson file holds the same diagrams in Mermaid.
 - **Language**: write in the language the learner used for the request. Keep code identifiers as they are.
 - **Honesty**: say plainly where the sources are silent or the code is unclear.
@@ -196,7 +240,7 @@ The last step closes the lesson:
 - The watch-outs and 2–3 follow-ups specific to this lesson, such as a component to dig into, the tests to walk
   through, or a related concept, as the menu's moves.
 - The sources, in a short list.
-- An offer of a short, optional quiz: 3–5 questions on this lesson, asked **one per reply**, each followed by the menu.
+- An offer of a short, optional quiz: 3–5 questions drawn from the ticked steps' covered notes, asked **one per reply**, each followed by the menu.
   Mark each answer right or wrong with a short explanation, and record the result in the profile: concepts they missed
   become **shaky**, and the next lesson that touches them explains them again in full.
 - A level check, at most once every 10 sessions: when the profile shows many concepts taught and the quizzes go well,
@@ -211,7 +255,7 @@ taken is recorded in the profile.
    say so in one line and offer a menu of new topics drawn from the last lesson's follow-ups.
 2. Read that lesson file. Compare its `Head` with `git rev-parse --short HEAD`: when they differ, say in one line that
    the code has moved since the lesson was planned, and put "Re-study and update the map" in the menu.
-3. Reply with the map, the current step marked, and continue from the first unticked step, following
+3. Reply with a recap of 2–4 lines drawn from the ticked steps' covered notes, then the map, the current step marked, and continue from the first unticked step, following
    [6](#6-walkthrough). On "Re-study", run [4](#4-study) again on the same topic, update the lesson file and the
    checklist (keeping ticks on steps that did not change), and show the new map.
 
