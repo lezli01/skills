@@ -21,7 +21,8 @@ you're new here and teaches:
 - 🎚️ **At your level.** You pick junior, medior, or senior once per project. That sets how much general knowledge a
   lesson assumes. The project's domain is always explained in full, whatever your level.
 - 🧠 **It remembers what it taught you.** A local profile and glossary track the concepts you've learned, so later
-  lessons recall instead of repeating, and an optional quiz shows which concepts need another pass.
+  lessons recall instead of repeating, and optional check questions after each step, plus a quiz at the
+  end, show which concepts need another pass.
 - 🔎 **It gathers context.** Ticket IDs in the branch name and commits, the PR description, connected MCP (Model
   Context Protocol) servers such as Jira, Linear, Confluence, Notion, or Sentry, and the repo's own docs and ADRs
   (Architecture Decision Records). All lookups are read-only and listed under Sources.
@@ -68,7 +69,8 @@ wrap-up with watch-outs, sources, follow-ups, and an offer of a short quiz. Each
 4. Pause here
 ```
 
-Answer with a number, `next`, or your own question. The full lesson is saved as a file from the start, so you can also
+Above the menu sits an optional check question on what the step just explained: type an answer to get a quick
+verdict, or pick a menu move to skip it. Answer with a number, `next`, or your own question. The full lesson is saved as a file from the start, so you can also
 read it all at once in your editor. Stop whenever you like: `/mentor-me continue`, even in a new chat, resumes the
 latest unfinished lesson where you left off, and tells you if the code has changed since. Lessons are written in the
 language you ask in.

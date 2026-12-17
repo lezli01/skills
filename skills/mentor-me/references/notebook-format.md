@@ -23,17 +23,18 @@ Level: medior · Since: 2026-12-02 · Sessions: 7 · Last level check: session 0
 - **Refund saga** (domain): a refund runs as a sequence of steps that undo each other on failure.
   Taught: [2026-12-16 order refunds](lessons/2026-12-16-order-refunds.md) · Status: solid
 - **`PaymentGateway` interface** (code): the port every payment provider implements.
-  Taught: [2026-12-16 order refunds](lessons/2026-12-16-order-refunds.md) · Status: shaky (quiz 2026-12-16)
+  Taught: [2026-12-16 order refunds](lessons/2026-12-16-order-refunds.md) · Status: shaky (check 2026-12-16)
 ```
 
 - **Level**: `junior`, `medior`, or `senior`. Change it only when the learner asks.
-- **Sessions**: the number of lessons started (counted when the lesson file is written). **Last level check**: the session number of the last level-review
+- **Sessions**: the number of lessons started (counted when the lesson file is written). **Last level check**: the
+  session number of the last level-review
   suggestion; suggest again only 10 or more sessions later.
 - **Concepts taught**: one entry per concept, with its kind (`domain`, `code`, `architecture`, `pattern`, or
   `tooling`), a one-line meaning, the lessons that taught it, and a status:
-  - `taught`: explained in a walkthrough step the learner walked, never quizzed.
-  - `solid`: answered correctly in a quiz.
-  - `shaky`: missed in a quiz; the next lesson that uses it explains it again in full, then sets it back to `taught`.
+  - `taught`: explained in a walkthrough step the learner walked, never checked or quizzed.
+  - `solid`: answered correctly in a step's check question or a quiz.
+  - `shaky`: missed in a step's check question or a quiz; the next lesson that uses it explains it again in full, then sets it back to `taught`.
 
 ## glossary.md
 

@@ -4,7 +4,7 @@ description: Teaches the user a codebase through a topic they name (a branch's c
 license: MIT
 metadata:
   author: lezli01
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
 # mentor-me
@@ -52,9 +52,13 @@ These rules hold for **every reply** mentor-me sends, from the first question ab
   question of their own. Write the menu as plain chat text, so the step stays in view.
 - **Detours.** When the learner asks something off the route, answer it within the same size, then end with the menu,
   with "Back to Step N: <name>" as the first move. The quiz, a level change, and a resume follow the same rule.
-- **Check-in.** After a Hierarchy or How it works step, put one optional check question before the menu (for example
-  "Quick check: which layer writes the refund to the database?"), answerable from [known ground](#known-ground) alone.
-  Answer it in a line or two when the learner tries it, and move on whether they do or not.
+- **Check-in.** Every step that teaches (Step 1 through Patterns and conventions, and deeper detours) puts one
+  optional check question right above the menu, about what this reply just explained and answerable from
+  [known ground](#known-ground) alone (for example "Quick check: which layer writes the refund to the database?"). The
+  wrap-up, the level question, and a resume recap have none. When the learner types an answer, reply with a one- or
+  two-line verdict and why, record it in the profile (right makes the concept **solid**, wrong makes it **shaky**),
+  and show the same menu again. Picking a menu move or `next` skips the question, and a skipped question changes
+  nothing.
 
 ## Known ground
 
@@ -240,9 +244,11 @@ The last step closes the lesson:
 - The watch-outs and 2–3 follow-ups specific to this lesson, such as a component to dig into, the tests to walk
   through, or a related concept, as the menu's moves.
 - The sources, in a short list.
-- An offer of a short, optional quiz: 3–5 questions drawn from the ticked steps' covered notes, asked **one per reply**, each followed by the menu.
-  Mark each answer right or wrong with a short explanation, and record the result in the profile: concepts they missed
-  become **shaky**, and the next lesson that touches them explains them again in full.
+- An offer of a short, optional quiz: 3–5 questions drawn from the ticked steps' covered notes, new ones rather than
+  repeats of the check questions, and favouring concepts missed in a check. Ask them **one per reply**, each followed
+  by the menu. Mark each answer right or wrong with a short explanation, and record the result in the profile:
+  concepts they got right become **solid**, missed ones become **shaky**, and the next lesson that touches a shaky
+  concept explains it again in full.
 - A level check, at most once every 10 sessions: when the profile shows many concepts taught and the quizzes go well,
   suggest the learner review their level, and name the command to change it.
 
