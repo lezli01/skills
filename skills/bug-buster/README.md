@@ -49,8 +49,13 @@ Ask your agent in plain words, from the repo you want reviewed:
 
 The first run on a branch drafts a **Context & assumptions** section from your `AGENTS.md` / `CLAUDE.md` and the PR,
 then asks you to confirm it. That's where you record the boundaries that matter ("a partner must never see the other's
-data after unlinking") and the assumptions that narrow the review ("no backward compatibility needed"). The first run
-also asks once whether to commit `.bug-buster/` or gitignore it.
+data after unlinking") and the assumptions that narrow the review ("no backward compatibility needed").
+
+The first run also asks once how git should treat `.bug-buster/`:
+
+- **Commit** it, so the team shares the ledgers.
+- **Ignore it for everyone**, through `.gitignore`.
+- **Exclude it locally**, through `.git/info/exclude`. Only your clone ignores it, and no tracked file changes.
 
 Every run reviews the whole branch at the bar. On later runs it also looks more deeply at what changed since the last
 run, because fixes and new code are where new bugs are. The report looks like this:
@@ -109,5 +114,5 @@ triage prompts as normal chat messages.
 ## Safety
 
 - Read-only until triage, apart from writing its own ledger. Code changes only for the findings you mark **fix**.
-- It never edits your `.gitignore`, never deletes a ledger, and never changes the Context & assumptions section
-  without asking you first.
+- It never edits your `.gitignore` or `.git/info/exclude`, never deletes a ledger, and never changes the
+  Context & assumptions section without asking you first.

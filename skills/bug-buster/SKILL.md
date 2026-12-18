@@ -4,7 +4,7 @@ description: Reviews a branch, PR, or diff for real bugs only, where a finding n
 license: MIT
 metadata:
   author: lezli01
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # bug-buster
@@ -76,8 +76,15 @@ Read [references/ledger-format.md](references/ledger-format.md) for the format, 
    nothing in production uses this yet").
 2. Show the draft to the user and ask them to confirm or edit it. Use the agent's question tool when it has one, and a
    plain chat message otherwise. Wait for the answer.
-3. If the `.bug-buster/` folder does not exist yet, ask once whether the ledgers should be committed or `.bug-buster/`
-   added to `.gitignore`, and apply the answer. When the folder already exists, the choice was already made.
+3. If the `.bug-buster/` folder does not exist yet and `git check-ignore .bug-buster/ledger.md` prints nothing, ask once
+   how git should treat the ledgers, and apply the answer:
+   - **Commit**: the ledgers are shared with the team. Change nothing.
+   - **Ignore for everyone**: add the line `.bug-buster/` to the repo's `.gitignore`.
+   - **Exclude locally**: ignored only in this clone, with no change to a tracked file. Add the line `.bug-buster/` to
+     the file whose path `git rev-parse --git-path info/exclude` prints (relative to the current folder), creating the
+     file and its folder if missing.
+
+   When the folder already exists or is already ignored, the choice was already made.
 
 **Merged branches.** List the other ledgers in `.bug-buster/`. For each one whose branch is merged into the main branch
 (`git branch --merged <main>` lists it) or no longer exists locally or on the remote, offer to delete that ledger. Delete
