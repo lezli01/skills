@@ -17,14 +17,18 @@ function walk(dir) {
 const SKILLS_DIR = join(ROOT, "skills");
 const NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
+// Top-level fields, including block (`>`, `|`) and wrapped values, so length limits apply to the whole text.
 function parseFrontmatter(text) {
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
   if (!match) return null;
   const fields = {};
+  let field = null;
   for (const line of match[1].split(/\r?\n/)) {
     const kv = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
-    if (kv) fields[kv[1]] = kv[2].replace(/^["']|["']$/g, "").trim();
+    if (kv) fields[field = kv[1]] = /^[|>][+-]?\d?[+-]?\s*(#.*)?$/.test(kv[2]) ? "" : kv[2].trim();
+    else if (field && /^\s+\S/.test(line)) fields[field] = `${fields[field]} ${line.trim()}`.trim();
   }
+  for (const k of Object.keys(fields)) fields[k] = fields[k].replace(/^(["'])([\s\S]*)\1$/, "$2");
   return fields;
 }
 
