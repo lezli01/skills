@@ -78,7 +78,7 @@ Each skill links to its own README with full documentation: what it does, usage,
 
 | Skill | What it does |
 | ----- | ------------ |
-| [bug-buster](skills/bug-buster/) | Reviews a branch or PR for real bugs only, each with a concrete failure scenario, and keeps a per-branch ledger of fixed, accepted, and rejected findings, so repeat reviews converge on zero. |
+| [bug-buster](skills/bug-buster/) | Reviews a branch, uncommitted work, a PR, or existing code for real bugs only, each with a failure scenario and quoted proof. It reviews everything once, then only what changed, and remembers your decisions, so repeat reviews end at `CLEAN`. |
 | [keepup](skills/keepup/) | Audits the setup of the agent it runs in (the agent, its skills, MCP servers, plugins, hooks, helper CLIs, config) for updates, deprecations, and stale items, then applies the fixes you approve. |
 | [mentor-me](skills/mentor-me/) | Teaches you a codebase through a branch, PR, ticket, file, concept, or project tour: domain first, abbreviations written out, at your seniority level, one guided step at a time with cited code snippets and the next steps offered after each, and a local profile and reviews so each lesson builds on the last. |
 
@@ -108,6 +108,7 @@ skills/<skill-name>/README.md  # human documentation for the skill
 skills/<skill-name>/...        # optional scripts/, references/, assets/
 .claude-plugin/                # Claude Code marketplace + plugin manifests (repo root is the plugin)
 template/                      # starter files for a new skill (see CONTRIBUTING)
+evals/<skill-name>/            # test material for a skill; never installed
 scripts/validate-skills.mjs    # frontmatter, README, link, and portable-script checks, run in CI
 ```
 
