@@ -1,7 +1,7 @@
 // Proves that the test repository is what answers.md says: every planted bug really happens, the decoys are safe, and
 // the review script keeps a rejected finding closed across an unrelated edit.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -105,5 +105,34 @@ test("the steps: an unrelated edit keeps the decision, and only new code is left
   assert.deepEqual(review("scope").deltaFiles, ["src/shares.js"]);
   assert.equal(review("check", "--ledger", first.ledger)[0].result, "holds");
   execFileSync(process.execPath, [MAKE, dir, "new-bug"]);
-  assert.deepEqual(review("scope").deltaFiles, ["src/shares.js", "src/stats.js"]);
+  const last = review("scope");
+  assert.deepEqual(last.deltaFiles, ["src/shares.js", "src/stats.js"]);
+
+  // As after a real first review: the ledgers are excluded locally.
+  writeFileSync(join(dir, ".git", "info", "exclude"), ".bug-buster/\n");
+
+  // M1: main moves. The branch's own code is the same, yet a route lost its check.
+  review("record", "--ref", last.ref, "--snapshot", last.snapshot);
+  execFileSync(process.execPath, [MAKE, dir, "main-moves"], { stdio: "ignore" });
+  const moved = review("scope");
+  assert.equal(moved.mode, "base-moved");
+  assert.deepEqual(moved.upstream.files, ["M src/app.js", "M src/router.js"]);
+  const rename = `import { createDb } from "./src/db.js"; import { createApp } from "./src/app.js";
+    const db = createDb(); db.users.set("root", { id: "root", isAdmin: true });
+    await createApp(db)("POST", "/admin/users/:id/name", { userId: "root", params: { id: "root" } }).catch((e) => console.log(e.name));`;
+  assert.equal(execFileSync(process.execPath, ["--input-type=module", "-e", rename], { cwd: dir, encoding: "utf8" }).trim(), "TypeError");
+});
+
+const python = ["python3", "python"].find((p) => spawnSync(p, ["-c", "import sys; assert sys.version_info >= (3, 9)"]).status === 0);
+test("the orders project: its own tests pass on both branches, and every planted bug happens", { skip: !python && "needs Python 3.9 or newer" }, () => {
+  const env = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
+  for (const [name, branch] of [["orders", "feat/refunds"], ["orders-clean", "feat/gift-notes"]]) {
+    const repo = join(dirname(dir), name);
+    execFileSync(process.execPath, [MAKE, repo, name]);
+    assert.equal(execFileSync("git", ["branch", "--show-current"], { cwd: repo, encoding: "utf8" }).trim(), branch);
+    assert.ok(readFileSync(join(repo, "AGENTS.md"), "utf8").startsWith("# orders"));
+    execFileSync(python, ["-m", "unittest"], { cwd: repo, env, stdio: "pipe" });
+  }
+  const proof = execFileSync(python, [join(here, "projects", "orders", "prove.py"), join(dirname(dir), "orders")], { env, encoding: "utf8" });
+  assert.equal(proof.trim(), "proved");
 });

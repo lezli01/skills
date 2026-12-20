@@ -1,12 +1,18 @@
 #!/usr/bin/env node
-// Builds the bug-buster test repository: a small note-sharing service whose feature branch has known bugs, one older
-// bug, and code that looks wrong but is safe. answers.md lists them; keep it away from the agent under test.
-//   node evals/bug-buster/make-repo.mjs <new-folder>              build it
-//   node evals/bug-buster/make-repo.mjs <folder> unrelated-edit   edit a function next to the trial-invite code
+// Builds a bug-buster test repository: a project on a feature branch with known bugs, one older bug, and code that looks
+// wrong but is safe. answers.md lists them; keep it away from the agent under test.
+//   node evals/bug-buster/make-repo.mjs <new-folder> [project]
+//     notes          a small JavaScript note-sharing service, with bugs on its branch (default)
+//     orders         a larger Python order service, with bugs on its branch
+//     orders-clean   the same service with a branch that has no bugs
+// Then change a notes repository between reviews:
+//   node evals/bug-buster/make-repo.mjs <folder> unrelated-edit   edit a function next to the invite code
 //   node evals/bug-buster/make-repo.mjs <folder> new-bug          add one more bug in new code
+//   node evals/bug-buster/make-repo.mjs <folder> main-moves       commit, then merge a main that breaks the branch
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const base = {
   "package.json": `{
@@ -246,8 +252,23 @@ export function exportNotes(db, user, size = 20) {
 `,
 };
 
-const [folder, step] = process.argv.slice(2);
-if (!folder) { console.error("Usage: make-repo.mjs <folder> [unrelated-edit|new-bug]"); process.exit(1); }
+// A project kept as files, under other names where a tool would act on the real one in this repository.
+const NAMES = { "_AGENTS.md": "AGENTS.md", _gitignore: ".gitignore" };
+function project(name) {
+  const top = join(dirname(fileURLToPath(import.meta.url)), "projects", ...name.split("/"));
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
+  return Object.fromEntries(walk(top).filter((f) => !f.endsWith(".pyc"))
+    .map((f) => [NAMES[relative(top, f)] ?? relative(top, f), readFileSync(f, "utf8")]));
+}
+
+const PROJECTS = {
+  notes: () => ({ base, branch: "feat/sharing", feature, message: "Share notes with other people, email reminders, admin stats", untracked }),
+  orders: () => ({ base: project("orders/main"), branch: "feat/refunds", feature: project("orders/refunds"), message: "Refunds, coupons, holds, and gateway webhooks" }),
+  "orders-clean": () => ({ base: project("orders/main"), branch: "feat/gift-notes", feature: project("orders/gift-notes"), message: "Gift notes, product search, and a sales file" }),
+};
+
+const [folder, step = "notes"] = process.argv.slice(2);
+if (!folder) { console.error("Usage: make-repo.mjs <folder> [notes|orders|orders-clean|unrelated-edit|new-bug|main-moves]"); process.exit(1); }
 const dir = resolve(folder);
 const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: ["ignore", "ignore", "inherit"] });
 const write = (files) => {
@@ -271,8 +292,20 @@ export function averageLength(db, user) {
   return { average: (sum / own.length).toFixed(0) };
 }
 ` });
-} else if (step) { console.error(`Unknown step: ${step}`); process.exit(1); }
+} else if (step === "main-moves") {
+  // Main renames an option that the branch's new routes also use. The two merge without a conflict, and the branch's own
+  // code stays the same, but its routes lose their checks.
+  const save = (message) => { git("add", "-A"); git("rm", "-rq", "--cached", "--ignore-unmatch", ".bug-buster"); git("commit", "-qm", message); };
+  save("Review fixes");
+  git("checkout", "-q", "main");
+  const renamed = Object.fromEntries(["src/app.js", "src/router.js"].map((f) => [f, readFileSync(join(dir, f), "utf8").replace(/\brequired(?=:| \?\?)/g, "requiredText")]));
+  write(renamed);
+  save("Name the router option after what it checks");
+  git("checkout", "-q", "feat/sharing");
+  git("merge", "-q", "--no-edit", "main");
+} else if (!Object.hasOwn(PROJECTS, step)) { console.error(`Unknown project or step: ${step}`); process.exit(1); }
 else {
+  const { base, branch, feature, message, untracked = {} } = PROJECTS[step]();
   if (existsSync(dir) && readdirSync(dir).length) { console.error(`${dir} is not empty.`); process.exit(1); }
   mkdirSync(dir, { recursive: true });
   git("init", "-q", "-b", "main");
@@ -281,11 +314,11 @@ else {
   git("config", "commit.gpgsign", "false");
   write(base);
   git("add", "-A");
-  git("commit", "-qm", "Notes service");
-  git("checkout", "-qb", "feat/sharing");
+  git("commit", "-qm", "First version");
+  git("checkout", "-qb", branch);
   write(feature);
   git("add", "-A");
-  git("commit", "-qm", "Share notes with other people, email reminders, admin stats");
+  git("commit", "-qm", message);
   write(untracked);
 }
-console.log(`${step ?? "built"}: ${dir}`);
+console.log(`${step}: ${dir}`);

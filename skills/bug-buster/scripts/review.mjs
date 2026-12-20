@@ -1,23 +1,27 @@
 #!/usr/bin/env node
 // bug-buster helper: works out what a review covers and what changed since the last one, and checks the code quoted in
 // a ledger. It runs once and exits. It never changes the working tree, the index, or a branch; its only writes are git
-// objects, refs under refs/bug-buster/, and (forget) the ledger it is told to delete.
+// objects, refs under refs/bug-buster/, and (forget) the ledger it is told to delete, whose totals it keeps in
+// .bug-buster/history.jsonl. It never posts anything: comments only prints what could be posted.
 //
 //   node review.mjs scope [--uncommitted | --pr <n> | --range <a..b|commit> | --code] [--base <ref>] [--full] [-- <path>...]
 //   node review.mjs record --ref <ref> --snapshot <sha>     remember a finished review
 //   node review.mjs check --ledger <file> [--at <commit>]   is the code each decision quotes still there?
 //   node review.mjs ledgers                                 which ledgers belong to merged or deleted branches?
 //   node review.mjs forget --ledger <file>                  delete a ledger and its snapshots
+//   node review.mjs stats                                   what became of the findings so far?
+//   node review.mjs comments --ledger <file> --base <sha> --head <sha> [--ids B1,B2]   open findings as a PR review
 //
 // Every command prints JSON. Errors go to stderr with exit code 1.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, posix, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 const DIR = ".bug-buster";
+const HISTORY = "history.jsonl";
 const REFS = "refs/bug-buster/";
 const ALL_BUT_LEDGERS = [":(top)", `:(top,exclude)${DIR}`];
 
@@ -48,7 +52,7 @@ const ledgerTitle = (text) => text.match(/^# bug-buster ledger:\s*(.+?)\s*$/m)?.
 
 // ---------------------------------------------------------------- base
 
-function mainBranch() {
+function findMain() {
   const remotes = line(["remote"]).split(/\r?\n/).filter(Boolean);
   const remote = remotes.includes("origin") ? "origin" : remotes[0];
   const head = remote && attempt(["symbolic-ref", "--quiet", "--short", `refs/remotes/${remote}/HEAD`]);
@@ -149,7 +153,7 @@ function pullRequest(value, baseName) {
   const tip = fetched(`refs/heads/${baseName ?? info.baseRefName}`);
   const baseTip = (!baseName && info?.baseRefOid && commitOf(info.baseRefOid)) || tip;
   const base = attempt(["merge-base", head, baseTip]) ?? fail(`PR ${number} shares no history with its base branch.`);
-  return { number, head, base, branch: info && !info.isCrossRepository ? info.headRefName : null };
+  return { number, head, base, into: baseName ?? info.baseRefName, branch: info && !info.isCrossRepository ? info.headRefName : null };
 }
 
 // ---------------------------------------------------------------- commands
@@ -166,10 +170,12 @@ function scope(values, paths) {
   let base;
   let name = current ?? `detached-${HEAD.slice(0, 7)}`;
   let fromWorktree = true;
+  let mainBranch = values.base ?? findMain().name;
 
   if (target === "pr") {
     const pr = pullRequest(values.pr, values.base);
     ({ head, base } = pr);
+    mainBranch = pr.into;
     name = pr.branch ?? `pr-${pr.number}`;
     // The PR's own branch, checked out at the PR's head: review it with the uncommitted work on top.
     fromWorktree = head === HEAD && (pr.branch === null || pr.branch === current);
@@ -186,7 +192,7 @@ function scope(values, paths) {
   } else if (target === "uncommitted") base = HEAD;
   else if (target === "code") base = emptyTree();
   else {
-    const main = mainBranch();
+    const main = findMain();
     const wanted = values.base ?? main.name;
     base = wanted && forkPoint(HEAD, wanted, main.remote, current);
     if (!base && values.base) fail(`No shared history with ${values.base}, or it does not exist.`);
@@ -226,18 +232,25 @@ function scope(values, paths) {
     const before = changes(sinceBase, since, spec, whole);
     delta = [...new Set([...now.keys(), ...before.keys()])].filter((p) => now.get(p)?.signature !== before.get(p)?.signature);
   }
-  const mode = values.full || !delta ? "full" : delta.length ? "delta" : "unchanged";
+  // The base branch moved under code that itself stayed the same: what it changed can still break that code.
+  let upstream = null;
+  if (delta && kind === "branch" && sinceBase !== base) {
+    const files = [...changes(sinceBase, base, ALL_BUT_LEDGERS, true)].map(([path, { status }]) => `${status} ${path}`);
+    if (files.length) upstream = { files, diff: `git diff ${sinceBase} ${base} -- ${ALL_BUT_LEDGERS.map((s) => `"${s}"`).join(" ")}` };
+  }
+  const mode = values.full || !delta ? "full" : delta.length ? "delta" : upstream ? "base-moved" : "unchanged";
 
   const quote = (specs) => specs.map((s) => `"${s}"`).join(" ");
   const deltaSpec = delta && delta.length <= 30 ? delta.map((p) => `:(top,literal)${p}`) : spec;
   return {
-    target, branch: name, base, head, snapshot, ref, ledger, ledgerExists: Boolean(ledgerText),
+    target, branch: name, mainBranch, base, head, snapshot, ref, ledger, ledgerExists: Boolean(ledgerText),
     uncommitted: fromWorktree && changes(head, snapshot, spec, true).size > 0,
     codeAt: fromWorktree ? "working tree" : head,
     mode, reviewedBefore,
     files: [...now].map(([path, { status }]) => `${status} ${path}`),
     diff: `git diff ${base} ${snapshot} -- ${quote(spec)}`,
     ...(mode === "delta" && { since, deltaFiles: delta, deltaDiff: `git diff ${since} ${snapshot} -- ${quote(deltaSpec)}` }),
+    ...((mode === "delta" || mode === "base-moved") && upstream && { upstream }),
     notes,
   };
 }
@@ -255,10 +268,18 @@ export function parseDecisions(text) {
   const lines = text.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
     if (/^## Runs\b/.test(lines[i])) break;
-    const heading = lines[i].match(/^### (B\d+) · (\S+)/);
-    if (heading) { decisions.push({ id: heading[1], status: heading[2], evidence: [] }); continue; }
+    const heading = lines[i].match(/^### (B\d+) · (\S+)(?: · (\S+))?/);
+    if (heading) { decisions.push({ id: heading[1], status: heading[2], severity: heading[3] ?? null, evidence: [] }); continue; }
+    if (!decisions.length) continue;
+    const field = lines[i].match(/^- (Where|Scenario|Requirement|Fix|Reason): (.+)/);
+    if (field) {
+      const text = [field[2].trim()];
+      while (/^ {2,}\S/.test(lines[i + 1] ?? "")) text.push(lines[++i].trim()); // a wrapped line
+      decisions.at(-1)[field[1].toLowerCase()] = text.join(" ");
+      continue;
+    }
     const path = lines[i].match(/^\s*- Evidence: `([^`]+)`/)?.[1];
-    if (!path || !decisions.length) continue;
+    if (!path) continue;
     while (lines[i + 1] !== undefined && !lines[i + 1].trim()) i++;
     const fence = lines[i + 1]?.match(/^\s*(`{3,}|~{3,})/)?.[1];
     const code = [];
@@ -278,16 +299,21 @@ export function locate(code, content) {
   return have.filter((_, i) => wanted.every((w, j) => have[i + j]?.text === w.text)).map((l) => l.number);
 }
 
-function check({ ledger, at }) {
+function readLedger(ledger) {
   if (!ledger) fail("Pass the ledger: --ledger <file>");
   const file = resolve(root, ledger);
   if (!existsSync(file)) fail(`No such ledger: ${ledger}`);
+  return readFileSync(file, "utf8");
+}
+
+function check({ ledger, at }) {
+  const text = readLedger(ledger);
   const read = (path) => {
     if (at) { try { return git(["show", `${at}:${path}`]); } catch { return null; } }
     const full = resolve(root, path);
     return !relative(root, full).startsWith("..") && existsSync(full) && statSync(full).isFile() ? readFileSync(full, "utf8") : null;
   };
-  return parseDecisions(readFileSync(file, "utf8")).map(({ id, status, evidence }) => {
+  return parseDecisions(text).map(({ id, status, evidence }) => {
     const found = evidence.map(({ path, code }) => {
       const at = locate(code, read(path) ?? "");
       return { path, result: at.length === 1 ? "holds" : at.length ? "ambiguous" : "changed", lines: at };
@@ -301,7 +327,7 @@ function check({ ledger, at }) {
 function branchState(branch, key) {
   if (branch === attempt(["symbolic-ref", "--quiet", "--short", "HEAD"])) return "current";
   if (/^(pr-\d+|detached-[0-9a-f]+)$/.test(branch)) return "unknown";
-  const main = mainBranch();
+  const main = findMain();
   const tip = commitOf(`refs/heads/${branch}`) ?? (main.remote && commitOf(`refs/remotes/${main.remote}/${branch}`));
   if (!tip) return "deleted";
   const trunk = [main.remote && `refs/remotes/${main.remote}/${main.name}`, `refs/heads/${main.name}`].filter((r) => r && commitOf(r));
@@ -317,6 +343,62 @@ function branchState(branch, key) {
   return "active";
 }
 
+function summarize(text) {
+  const decisions = parseDecisions(text);
+  const count = (status) => decisions.filter((d) => d.status === status).length;
+  return {
+    branch: ledgerTitle(text), runs: (text.match(/^### Run \d+ /gm) ?? []).length, reported: decisions.length,
+    fixed: count("fixed"), accepted: count("accepted"), rejected: count("rejected"), open: count("open"),
+    rejections: decisions.filter((d) => d.status === "rejected").map((d) => ({ id: d.id, where: d.where ?? null, reason: d.reason ?? null })),
+  };
+}
+
+function stats() {
+  const dir = join(root, DIR);
+  const history = join(dir, HISTORY);
+  const past = existsSync(history) ? readFileSync(history, "utf8").split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l)) : [];
+  const branches = [...past, ...ledgers().map((l) => summarize(readFileSync(join(root, l.ledger), "utf8")))];
+  const sum = (key) => branches.reduce((total, b) => total + b[key], 0);
+  const totals = Object.fromEntries(["runs", "reported", "fixed", "accepted", "rejected", "open"].map((k) => [k, sum(k)]));
+  const decided = totals.fixed + totals.accepted + totals.rejected;
+  const percent = (n) => (decided ? Math.round((100 * n) / decided) : null);
+  return { branches, totals, decided, fixedPercent: percent(totals.fixed), rejectedPercent: percent(totals.rejected) };
+}
+
+// The lines of each file that GitHub accepts a comment on: those the PR's diff shows on its new side.
+function commentable(base, head, path) {
+  const patch = git(["diff", "--unified=3", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", base, head, "--", `:(top,literal)${path}`]);
+  return [...patch.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)].map((m) => [Number(m[1]), Number(m[1]) + Number(m[2] ?? 1) - 1]);
+}
+
+// Open findings as the body of GitHub's "create a review" request. A finding whose line the diff does not show goes
+// into the summary; one whose code is not in the PR yet is left out.
+function comments({ ledger, base, head, ids }) {
+  const text = readLedger(ledger);
+  if (!commitOf(base ?? "") || !commitOf(head ?? "")) fail("Pass the PR's --base and --head commits from scope.");
+  const wanted = ids?.split(",").map((id) => id.trim()).filter(Boolean);
+  const open = parseDecisions(text).filter((d) => (wanted ? wanted.includes(d.id) : d.status === "open"));
+  const unknown = (wanted ?? []).filter((id) => !open.some((d) => d.id === id));
+  if (unknown.length) fail(`Not in the ledger: ${unknown.join(", ")}`);
+  const review = { commit_id: commitOf(head), event: "COMMENT", body: "", comments: [] };
+  const inSummary = [];
+  const skipped = [];
+  for (const d of open) {
+    const body = [`**${d.severity ?? "Bug"}**: ${d.scenario ?? ""}`, d.requirement && `Requirement: ${d.requirement}`, d.fix && `Suggested fix: ${d.fix}`].filter(Boolean).join("\n\n");
+    const places = d.evidence.map(({ path, code }) => {
+      const content = attempt(["show", `${head}:${path}`]) === null ? "" : git(["show", `${head}:${path}`]);
+      return { path, found: locate(code, content) };
+    });
+    if (!places.length || places.some((p) => p.found.length !== 1)) { skipped.push(d.id); continue; }
+    const place = places.find((p) => commentable(base, head, p.path).some(([from, to]) => p.found[0] >= from && p.found[0] <= to));
+    if (place) review.comments.push({ path: place.path, line: place.found[0], side: "RIGHT", body });
+    else inSummary.push(`- \`${places[0].path}:${places[0].found[0]}\` ${body.replace(/\n\n/g, " ")}`);
+  }
+  const total = review.comments.length + inSummary.length;
+  review.body = [`Review found ${total} ${total === 1 ? "bug" : "bugs"}.`, ...inSummary].join("\n");
+  return { review, inSummary: inSummary.length, skipped };
+}
+
 function ledgers() {
   const dir = join(root, DIR);
   if (!existsSync(dir)) return [];
@@ -330,8 +412,13 @@ function forget({ ledger }) {
   const name = ledger && basename(ledger);
   if (!name?.endsWith(".md") || name === "rules.md") fail("Pass a branch ledger: --ledger .bug-buster/<branch>.md");
   const refs = line(["for-each-ref", "--format=%(refname)", `${REFS}${basename(name, ".md")}/`]).split(/\r?\n/).filter(Boolean);
+  const file = join(root, DIR, name);
+  if (existsSync(file)) {
+    const summary = summarize(readFileSync(file, "utf8"));
+    if (summary.reported) appendFileSync(join(root, DIR, HISTORY), `${JSON.stringify(summary)}\n`);
+  }
   for (const ref of refs) git(["update-ref", "-d", ref]);
-  rmSync(join(root, DIR, name), { force: true });
+  rmSync(file, { force: true });
   return { deleted: `${DIR}/${name}`, refs };
 }
 
@@ -342,9 +429,10 @@ function main() {
       uncommitted: { type: "boolean" }, code: { type: "boolean" }, full: { type: "boolean" },
       pr: { type: "string" }, range: { type: "string" }, base: { type: "string" },
       ref: { type: "string" }, snapshot: { type: "string" }, ledger: { type: "string" }, at: { type: "string" },
+      head: { type: "string" }, ids: { type: "string" },
     },
   });
-  const commands = { scope, record, check, ledgers, forget };
+  const commands = { scope, record, check, ledgers, forget, stats, comments };
   if (!Object.hasOwn(commands, command ?? "")) fail(`Usage: review.mjs <${Object.keys(commands).join("|")}> [options]`);
   const prefix = attempt(["rev-parse", "--show-prefix"]) ?? fail("Not inside a git working tree.");
   const top = line(["rev-parse", "--show-toplevel"]);

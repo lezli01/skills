@@ -61,6 +61,7 @@ test("branch scope covers commits, unstaged edits, and untracked files, and leav
   assert.equal(s.uncommitted, true);
   assert.equal(s.ledger, ".bug-buster/feat-x.md");
   assert.equal(s.base, r.git("rev-parse", "main"));
+  assert.equal(s.mainBranch, "main");
   assert.equal(r.git("status", "--porcelain"), before);
 });
 
@@ -106,8 +107,13 @@ test("a rebase, or merging main, does not bring reviewed code back", () => {
     r.git("checkout", "-q", "feat/x");
     r.git(...command);
     const s = r.run("scope");
-    assert.equal(s.mode, "unchanged", command[0]);
+    assert.equal(s.mode, "base-moved", command[0]);
+    assert.equal(s.deltaFiles, undefined);
     assert.ok(!s.files.some((f) => f.includes("main-only")));
+    // What main changed is offered once, to check it against the reviewed code.
+    assert.deepEqual(s.upstream.files, ["M app.js", "A main-only.js"]);
+    r.reviewed();
+    assert.equal(r.run("scope").mode, "unchanged");
   }
 });
 
@@ -236,6 +242,63 @@ test("ledgers tells new, merged, squash-merged, and deleted branches apart, and 
   assert.equal(r.git("for-each-ref", "refs/bug-buster/merged/"), "");
   assert.notEqual(r.git("for-each-ref", "refs/bug-buster/active/"), "");
   r.fails(/branch ledger/, "forget", "--ledger", ".bug-buster/rules.md");
+});
+
+test("main moving is reported next to new changes, but not for uncommitted reviews", () => {
+  const r = branchRepo();
+  r.reviewed();
+  r.git("checkout", "-q", "main");
+  r.write("main-only.js", "main\n");
+  r.commit("main moves on");
+  r.git("checkout", "-q", "feat/x");
+  assert.equal(r.run("scope").mode, "unchanged"); // not merged yet: the branch still runs on the old base
+  r.git("merge", "-q", "--no-edit", "main");
+  r.write("extra.js", "extra\n");
+  const s = r.run("scope");
+  assert.equal(s.mode, "delta");
+  assert.deepEqual(s.deltaFiles, ["extra.js"]);
+  assert.deepEqual(s.upstream.files, ["A main-only.js"]);
+  r.reviewed("--uncommitted");
+  r.commit("extra");
+  r.write("more.js", "more\n");
+  assert.equal(r.run("scope", "--uncommitted").upstream, undefined);
+});
+
+const LEDGER = (branch, entries) => `# bug-buster ledger: ${branch}\n\n## Decisions\n\n${entries.join("\n")}\n## Runs\n\n### Run 1 · 2026-12-20 · branch · HEAD abc1234\n`;
+
+test("stats add up the ledgers, and keep the totals of forgotten ones", () => {
+  const r = branchRepo();
+  r.write(".bug-buster/feat-x.md", LEDGER("feat/x", ["### B1 · fixed · Critical", "### B2 · fixed · Major", "### B3 · open · Major"]));
+  r.write(".bug-buster/old.md", LEDGER("old", ["### B1 · rejected · Major\n- Where: `a.js` › `f()`\n- Reason: cancelled\n  server-side.", "### B2 · accepted · Major"]));
+  r.write(".bug-buster/empty.md", LEDGER("empty", []));
+  const before = r.run("stats");
+  assert.deepEqual(before.totals, { runs: 3, reported: 5, fixed: 2, accepted: 1, rejected: 1, open: 1 });
+  assert.equal(before.fixedPercent, 50);
+  assert.equal(before.rejectedPercent, 25);
+  assert.deepEqual(before.branches.flatMap((b) => b.rejections), [{ id: "B1", where: "`a.js` › `f()`", reason: "cancelled server-side." }]);
+  r.run("forget", "--ledger", ".bug-buster/old.md");
+  assert.deepEqual(r.run("stats").totals, before.totals);
+  assert.equal(repo().run("stats").fixedPercent, null);
+});
+
+test("comments go on lines the PR shows, into the summary otherwise, and skip code the PR lacks", () => {
+  const r = branchRepo();
+  r.write("app.js", BODY.replace("return 2", "return 20"));
+  const head = r.commit("edit b");
+  r.write("wip.js", "wip();\n");
+  const base = r.git("rev-parse", "main");
+  const entry = (id, status, path, code) => `### ${id} · ${status} · Major\n- Scenario: x → ${id} breaks.\n- Fix: change ${id}.\n- Evidence: \`${path}\`\n  \`\`\`js\n  ${code}\n  \`\`\`\n`;
+  r.write(".bug-buster/feat-x.md", LEDGER("feat/x", [entry("B1", "open", "app.js", "return 20;"), entry("B2", "open", "app.js", "return 1;"),
+    entry("B3", "open", "wip.js", "wip();"), entry("B4", "rejected", "feature.js", "two")]));
+  const args = ["comments", "--ledger", ".bug-buster/feat-x.md", "--base", base, "--head", head];
+  const out = r.run(...args);
+  assert.deepEqual(out.review.comments, [{ path: "app.js", line: 10, side: "RIGHT", body: "**Major**: x → B1 breaks.\n\nSuggested fix: change B1." }]);
+  assert.match(out.review.body, /^Review found 2 bugs\.\n- `app\.js:2` \*\*Major\*\*: x → B2 breaks/);
+  assert.equal(out.review.event, "COMMENT");
+  assert.equal(out.review.commit_id, head);
+  assert.deepEqual(out.skipped, ["B3"]);
+  assert.deepEqual(r.run(...args, "--ids", "B4").review.comments.map((c) => [c.path, c.line]), [["feature.js", 2]]);
+  r.fails(/Not in the ledger: B9/, ...args, "--ids", "B9");
 });
 
 test("bad input fails with a clear message", () => {

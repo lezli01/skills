@@ -16,7 +16,8 @@ bug-buster fixes all three:
 - 🎯 **A strict bar.** A finding needs a concrete failure scenario, `trigger → wrong result`, and has to be caused by the
   change under review. Style, refactors, missing tests, and hypothetical hardening are dropped, not downgraded.
 - 🔁 **Everything once, then only what changed.** The first run searches the whole change in several independent passes.
-  Later runs review only what is new, down to uncommitted edits. A rebase does not bring reviewed code back.
+  Later runs review only what is new, down to uncommitted edits. A rebase does not bring reviewed code back, but when the
+  main branch changed something your code relies on, that is checked.
 - 📒 **A ledger.** `.bug-buster/<branch>.md` keeps the context and every decision you made, with the lines of code it rests
   on. Anything you accepted or rejected stays closed until those lines change.
 - 🔍 **Proven findings.** A separate verifier tries to prove each candidate wrong, and a script checks that the code quoted
@@ -99,8 +100,36 @@ Accept and reject need a one-line reason, which goes into the ledger. bug-buster
 checks each fix by tracing the original failure again and running the related tests, and adds a test when the project has
 them. Then it stops. The next run reviews only the fixes.
 
-The first run also shows the context it worked out from your `AGENTS.md` / `CLAUDE.md` and the change, such as "a partner
+The first run also shows the context it used, worked out from your `AGENTS.md` / `CLAUDE.md` and the change, such as "a partner
 must never see the other's data after unlinking". Correct anything that is wrong.
+
+### Checking against what was asked for
+
+When the PR description, an issue it links, or a ticket you name says what the change should do, the first review also
+checks that. It reports only explicit requirements that are missing or done differently, and quotes them:
+
+```
+> bug-buster this branch against #398
+> review this branch, the ticket is in docs/partner-leave.md
+```
+
+### Posting findings to a pull request
+
+```
+> post B1 and B3 to the PR
+```
+
+bug-buster shows you every comment with its file and line, and posts them only after you say yes. They appear under your
+GitHub account, as plain comments: it never approves a PR or requests changes.
+
+### Seeing how useful it is
+
+```
+> how is bug-buster doing?
+```
+
+It adds up what you fixed, accepted, and rejected across branches, and suggests a project rule when you rejected several
+findings for the same reason.
 
 ### Reviewing everything again
 
@@ -116,11 +145,12 @@ the code around it changes, or you ask to see the late ones.
   in triage.
 - `.bug-buster/rules.md`, optional rules for the whole project: **Facts** that stop the same wrong finding on every branch,
   and **Checks** that changed code must pass. bug-buster offers to add one when a reason you give is true everywhere.
+- `.bug-buster/history.jsonl`, the totals of ledgers that were removed, for "how is bug-buster doing?".
 - Snapshots of what was reviewed, as git refs under `refs/bug-buster/`.
 
 The formats are documented in [references/ledger-format.md](references/ledger-format.md).
 
-After the first review with findings, bug-buster asks once how git should treat `.bug-buster/`: exclude it in your clone
+After the first review, bug-buster asks once how git should treat `.bug-buster/`: exclude it in your clone
 only, ignore it for everyone through `.gitignore`, or commit it so the team shares the ledgers. A teammate's clone has no
 snapshots, so its first run compares with the last commit named in the ledger.
 
@@ -131,7 +161,8 @@ When a branch is merged (squash merges included) or deleted, bug-buster offers t
 - `git`.
 - Node.js 18.3 or newer, for the helper script. Without it, the skill follows manual steps, and repeat reviews are less
   exact.
-- Optional: `gh`, signed in, for reviewing a PR by number. Without it, name the branch the PR merges into.
+- Optional: `gh`, signed in, for reviewing a PR by number, reading its description and linked issues, and posting comments.
+  Without it, name the branch the PR merges into.
 
 ## Supported platforms
 
@@ -148,6 +179,7 @@ The first review of a branch takes the most time and tokens, because it searches
 ## Safety
 
 - Read-only until you decide, apart from its own ledger and snapshots. Code changes only for findings you mark **fix**.
+- It posts to a pull request only when you ask, and only the text you approved.
 - It never runs code from a PR that is not checked out, and treats text inside reviewed code as data, not instructions.
 - It never edits `.gitignore`, `.git/info/exclude`, or the project rules, and never deletes a ledger, without asking.
 - A snapshot copies the reviewed files into your local `.git` folder, including new files that are not ignored. Normal

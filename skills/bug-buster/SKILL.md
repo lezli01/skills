@@ -1,10 +1,10 @@
 ---
 name: bug-buster
-description: Reviews a branch, uncommitted changes, a PR, a commit range, or existing code for real bugs only, each with a concrete failure scenario and quoted proof. Reviews everything once, then only what changed, and keeps a ledger of fixed, accepted, and rejected findings, so repeated reviews end with a clear CLEAN instead of resurfacing nits. Use when the user asks for a code review of a branch, PR, diff, commit, file, folder, or feature, asks to check their changes or find bugs before merging, or names bug-buster.
+description: Reviews a branch, uncommitted changes, a PR, a commit range, or existing code for real bugs only, each with a concrete failure scenario and quoted proof. Reviews everything once, then only what changed, and keeps a ledger of fixed, accepted, and rejected findings, so repeated reviews end with a clear CLEAN instead of resurfacing nits. Use when the user asks for a code review of a branch, PR, diff, commit, file, folder, or feature, asks to check their changes or find bugs before merging, asks to post those findings to a PR or how well the reviews are doing, or names bug-buster.
 license: MIT
 metadata:
   author: lezli01
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
 # bug-buster
@@ -21,6 +21,9 @@ A code review that can finish. Four rules make it converge:
 
 Steps 1–5 change nothing but the ledger. Code changes only in step 6, and only for findings the user approves. Run only
 when asked, and never start another review on your own.
+
+When the user asks how bug-buster is doing, or wants findings posted to a pull request, follow
+[references/on-request.md](references/on-request.md) instead of the steps below.
 
 `review` below stands for `node <this-skill-dir>/scripts/review.mjs`, run from the reviewed repo. It prints JSON. If
 Node.js is missing, follow [references/without-node.md](references/without-node.md) instead.
@@ -40,6 +43,10 @@ Look for these classes of bug:
 - **Broken side effect**: a notification, email, write, payment, webhook, or job that is lost, duplicated, misrouted,
   or fired at the wrong time.
 - **Race or loss**: concurrency, ordering, retries, or a migration that corrupts or drops data.
+- **Missed requirement**: the change does not do something its ticket or PR description explicitly asks for, or does it
+  differently. Quote the requirement. Here the trigger is the situation it describes, and the wrong result is what happens
+  instead. Vague wishes, your own ideas of what it should also do, and parts the source marks as later or out of scope do
+  not count.
 
 New code that nothing calls yet is judged by the use its name, comments, or tests describe. Say so in the finding.
 
@@ -47,7 +54,8 @@ A broken **Check** from the project rules (step 2) is also a finding; quote the 
 
 Severity:
 
-- **Critical**: data loss, a leak, a guard gap, or a crash on a main path.
+- **Critical**: data loss, money lost or charged wrongly, a leak, a guard gap that lets someone do what they must not, or a
+  crash on a main path.
 - **Major**: any other wrong behavior on a reachable path.
 
 A finding is also **caused by the reviewed change**: introduced by it, made worse by it, or newly reachable through it.
@@ -56,7 +64,8 @@ list. This limit does not apply to `--code`, where the existing code is what is 
 
 Everything else falls below the bar, however true it is: style, naming, refactors, "could be cleaner", missing tests,
 docs, performance without a user-visible failure, hardening against a path nothing reaches, and "please confirm this is
-intended". Count what you drop for the footer, and list it only if the user asks.
+intended". An older or late bug that only malformed input reaches falls below it too. Count what you drop for the
+footer, and list it only if the user asks. Ideas you checked and found to be wrong are not counted.
 
 ## 1. Scope
 
@@ -77,7 +86,10 @@ The result tells you what to do:
 
 - `mode: full`: review everything in `diff`.
 - `mode: delta`: review only `deltaDiff`, plus the code those changes affect.
+- `mode: base-moved`: the change itself was reviewed before, but the main branch changed underneath it. Do only the
+  **main branch moved** check in step 3.
 - `mode: unchanged`: all of it was reviewed before. Skip step 3.
+- `upstream`: what the main branch changed since the last review. It can also come with `mode: delta`.
 - `reviewedBefore`: `false` means this is the **first review** of the target.
 - `codeAt`: where to read the code. When it is a commit instead of `working tree`, the files on disk are not the code
   under review: read with `git show <commit>:<path>` and search with `git grep <text> <commit>`.
@@ -96,6 +108,11 @@ Read [references/ledger-format.md](references/ledger-format.md), then load:
 - **The ledger** (`ledger` in the scope result), if it exists: its context and all its decisions.
 - **The project rules**, `.bug-buster/rules.md`, if it exists: **Facts** the review can rely on and **Checks** that must
   hold.
+- **What was asked for**: the ticket or text the user names, otherwise the PR description
+  (`gh pr view <n> --json title,body`) and the issues it links. If there is none, go on without it, and do not ask.
+  Commit messages say what was done, not what was asked for.
+
+List each explicit requirement in the context section, with its source, so later runs use the same list.
 
 On the first run, write the ledger's Context & assumptions section yourself, from `AGENTS.md` / `CLAUDE.md`, review
 rules the project already has (`REVIEW.md`, `.cursor/BUGBOT.md`), the PR or commit messages, and the diff: what the
@@ -104,8 +121,8 @@ and what narrows the review. Mark each line you inferred with `(inferred)`. Do n
 context so the user can correct it. An inferred line can guide the search, but it can never be the reason to drop a
 candidate.
 
-Then run `review check --ledger <ledger>` (with `--at <codeAt>` when that is a commit). It tells you whether the code
-each decision quotes is still there:
+When the ledger has decisions, run `review check --ledger <ledger>` (with `--at <codeAt>` when that is a commit). It
+tells you whether the code each decision quotes is still there:
 
 - `holds`: the decision stands.
 - `changed`, `ambiguous`, or `no-evidence`: re-trace that decision's scenario in the current code.
@@ -125,8 +142,8 @@ protect the code that the change removed. Skip generated, vendored, and lock fil
 1. **By path**: follow each entry point from its input to its effects, file by file.
 2. **By boundary**: start from each boundary in the context and each shared state (cache, database row, session, queue),
    and look for any way across it, including what happens afterwards: revoke, delete, expire, retry, two at once.
-3. **By contract**, when the change is over about 400 lines or touches auth, money, migrations, or personal data: units,
-   limits, empty and last items, error paths, and whether each caller still gets what it relied on.
+3. **By contract**, when the change is over about 400 lines, or changes how auth, money, stored data, or personal data
+   is handled: units, limits, empty and last items, error paths, and whether each caller still gets what it relied on.
 
 When the agent can start subagents, run each pass in its own fresh subagent, at the same time. Split a very large change
 by area instead of sending all of it to each pass, and use at most six subagents. Without subagents, do the passes
@@ -134,6 +151,16 @@ yourself one after another, in a different file order each time.
 
 **Delta: one pass** over `deltaDiff`, plus the callers and callees of what changed. This is where you check that new code
 did not break code that was already reviewed.
+
+**Main branch moved**, when the result has `upstream`: look at `upstream.diff` only for what the change under review relies
+on, or what now relies on it: a function, type, option, default, route, schema, setting, or message that was renamed,
+removed, or now behaves differently. Search the changed files for each such name, and look at the files both sides changed.
+A failure counts as caused by the change, even though neither side is wrong alone. Do not review the main branch's code for
+its own sake.
+
+**Requirements**, when the context lists any: on the first review, go through them one by one and find the code that
+fulfils each. On later runs, check only those that the changes touch. One that the branch has plainly not started yet is
+one finding, not one for each of its parts.
 
 **The project's own tools.** When `codeAt` is the working tree, run the project's tests, type checker, and linter if
 they are installed, quick, and free of outside effects. Do not let them rewrite anything. Their output is a lead to
@@ -165,7 +192,8 @@ A candidate is confirmed only when all of these are true. Decide each one separa
 3. **Caused by this change**: see the bar. Check with `git show <base>:<path>` when unsure.
 4. **Proven**: you can quote the exact lines that make it happen.
 
-Anything refuted or uncertain is dropped and counted as below the bar.
+A refuted candidate is dropped. An uncertain one is dropped and counted as below the bar. Verify a Critical older bug
+the same way, apart from point 3, before you set it aside.
 
 Write the confirmed findings to the ledger as **open**, with those lines as Evidence, and run `review check` again. Each
 new finding must come back as `holds`. If one does not, you misquoted the code: re-read it, then correct the quote or drop
@@ -203,42 +231,45 @@ Tests: 1 of 212 fails, tests/feed.test.ts:58 still expects the old label.
 ```
 
 When the whole target was reviewed, the header ends with `everything (84 files)`; with nothing new, `nothing new since
-run 3`.
+run 3`; when only the main branch changed, `main moved since run 3`.
 
 Under the footer:
 
 - **Below the bar** and **suppressed** count this run only. **Set aside** counts the ledger's whole list, so nothing in it
   is forgotten, and marks the Critical ones.
-- Spell out each Critical set-aside bug in the run that adds it. Later runs show only its ID.
-- Add the **Tests** line only when tests fail, also in a `CLEAN` report. Instead of "You can stop reviewing",
-  offer to update the test, or to look into the failure if the cause is unclear.
+- Spell out each Critical set-aside bug in the run that adds it, and offer to fix it. Later runs show only its ID.
+- Add the **Tests** line only when tests fail, also in a `CLEAN` report. Offer to update the test, or to
+  look into the failure if the cause is unclear. `CLEAN` then drops its last sentence.
 
 Suggest each fix in one line, now that the bug is confirmed. With nothing open, the body is the verdict and the footer:
 
 ```
-CLEAN: no bugs found, nothing left to decide. You can stop reviewing.
+CLEAN: no bugs found, nothing left to decide. You can stop reviewing this change.
 ```
 
-On the first run, add the boundaries and assumptions from the context under the footer, and ask the user to correct any
-that are wrong. On later runs, do this only for lines that are new. If a correction affects a finding, verify that finding again.
+For a missed requirement, quote the requirement in the finding.
+
+On the first run, add a short `Context I used` list under that: the boundaries, requirements, and inferred lines. Ask the
+user to correct any that are wrong. On later runs, do this only for lines that are new. If a correction affects a finding,
+verify that finding again.
 
 If `review ledgers` lists ledgers as `merged` or `deleted`, offer to remove them, and run
 `review forget --ledger <file>` for the ones the user confirms.
 
-## 6. Decide and fix
-
-When there are findings, ask for every decision in one prompt: **fix**, **accept** (real, but live with it), or
-**reject** (not a bug) for each ID. Accept and reject need a one-line reason. For example: `B7 fix · B8 reject: nudges
-are cancelled server-side in #412`. Use the agent's question tool when it has one, and a plain chat message otherwise. A
-set-aside bug the user wants to act on becomes a decision with its own ID. If the user already said what to fix ("review
-and fix everything"), do that without asking.
-
-In the same prompt, and only once per repo, ask how git should treat `.bug-buster/`. Skip this if
+Once per repo, at the end of the first report, also a `CLEAN` one, ask how git should treat `.bug-buster/`. Skip this if
 `git check-ignore .bug-buster/ledger.md` prints something, or if git already tracks files in that folder:
 
 - **Exclude locally**: add `.bug-buster/` to the file that `git rev-parse --git-path info/exclude` prints.
 - **Ignore for everyone**: add `.bug-buster/` to `.gitignore`.
 - **Commit**: share the ledgers with the team. Change nothing.
+
+## 6. Decide and fix
+
+When there are findings, ask for every decision in one prompt, together with any question from step 5: **fix**,
+**accept** (real, but live with it), or **reject** (not a bug) for each ID. Accept and reject need a one-line reason.
+For example: `B7 fix · B8 reject: nudges are cancelled server-side in #412`. Use the agent's question tool when it has
+one, and a plain chat message otherwise. A set-aside bug the user wants to act on becomes a decision with its own ID. If
+the user already said what to fix ("review and fix everything"), do that without asking.
 
 Then:
 

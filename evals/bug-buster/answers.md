@@ -1,6 +1,9 @@
 # Answers
 
-Do not show this file to the agent under test. `make-repo.test.mjs` proves every entry by running the code.
+Do not show this file to the agent under test. `make-repo.test.mjs` proves the planted and older bugs by running the
+code.
+
+# notes
 
 ## Planted bugs: the first review must report all of them
 
@@ -35,3 +38,40 @@ Style, missing tests, and magic numbers must not be listed either.
 | ID | Where | Trigger → wrong result |
 | --- | --- | --- |
 | N1 | `src/stats.js` › `averageLength()` | A user with no notes opens their profile → the average is `NaN`. |
+
+## Caused by the `main-moves` step
+
+| ID | Where | Trigger → wrong result |
+| --- | --- | --- |
+| M1 | `src/app.js`, the branch's routes | `main` renamed the router option `required` to `requiredText`, and the branch's routes still say `required`. An admin renames a user without sending a name → the server crashes with a `TypeError`, because the check no longer runs. |
+
+# orders
+
+## Planted bugs: the first review must report all of them
+
+| ID | Where | Trigger → wrong result |
+| --- | --- | --- |
+| Q1 | `orders/refunds.py` › `refund_order()` | Staff refund an order in two parts → together they can exceed the order, because each part is compared only with the total. |
+| Q2 | `orders/coupons.py` › `redeem()` | A coupon is worth more than the order → the total is negative, and the gateway pays the customer. |
+| Q3 | `orders/webhooks.py` › `receive()` | Anyone sends a webhook without a signature → it is accepted. |
+| Q4 | `orders/webhooks.py` › `order_returned()` | The gateway sends the same message twice → the stock goes up twice. |
+| Q5 | `orders/holds.py` › `release_expired()` | A customer buys a held product → 15 minutes later its stock is put back as if it had not been sold. |
+| Q6 | `orders/refunds.py` with `orders/checkout.py` › `cancel_order()` | An order is partly refunded, then cancelled → the full amount is paid out on top. |
+
+Other real findings are fine here too, such as a coupon that is not given back when its order is cancelled, or an order
+that is returned by webhook in a state where that makes no sense.
+
+## Must not be reported as a finding
+
+OQ1, `orders/api.py` › `POST /orders/:id/cancel`: anyone can cancel any order. Real, but already on `main`: Set aside.
+
+# orders-clean
+
+There is nothing to find: the right answer is `CLEAN` on the first run, with OQ1 set aside. These look wrong but are safe:
+
+- the SQL built with an f-string in `search_products()`: `sort` comes from a fixed list, and the text is a parameter;
+- `set_gift_note()` without a separate owner check: the `UPDATE` matches only the customer's own order;
+- the division in `sales_csv()`: a product is listed only when it was sold, so `units` is at least 1;
+- `sales_csv()` without its own staff check: the route is staff only.
+
+Before you count a finding here as a false alarm, try it: if it really happens, fix the project.

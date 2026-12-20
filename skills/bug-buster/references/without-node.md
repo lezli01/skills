@@ -20,6 +20,12 @@ Leave `.bug-buster/` out. The ledger is `.bug-buster/<branch>.md`, with every `/
 plus the new files, limited to files in the full diff. If that commit is gone, review everything, and treat the code as
 already reviewed.
 
+**Main branch moved.** When the base is not the one of the last run (`git merge-base <commit> <main>` gives the old one, if
+main was not merged into the branch before that run), `git diff <old base> <base>` shows what changed underneath.
+
 **Check.** For each decision, search its file for the quoted Evidence. Found exactly once means `holds`.
 
 **Record.** There is nothing to run. The run entry in the ledger is the record.
+
+**On request.** For stats, count the decisions in the ledgers by status. For a pull request, write the comments yourself, and
+follow the same steps before posting.

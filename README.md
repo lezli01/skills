@@ -78,7 +78,7 @@ Each skill links to its own README with full documentation: what it does, usage,
 
 | Skill | What it does |
 | ----- | ------------ |
-| [bug-buster](skills/bug-buster/) | Reviews a branch, uncommitted work, a PR, or existing code for real bugs only, each with a failure scenario and quoted proof. It reviews everything once, then only what changed, and remembers your decisions, so repeat reviews end at `CLEAN`. |
+| [bug-buster](skills/bug-buster/) | Reviews a branch, uncommitted work, a PR, or existing code for real bugs only, each with a failure scenario and quoted proof. It reviews everything once, then only what changed, and remembers your decisions, so repeat reviews end at `CLEAN`. On request it checks a change against its ticket and posts findings to the PR. |
 | [keepup](skills/keepup/) | Audits the setup of the agent it runs in (the agent, its skills, MCP servers, plugins, hooks, helper CLIs, config) for updates, deprecations, and stale items, then applies the fixes you approve. |
 | [mentor-me](skills/mentor-me/) | Teaches you a codebase through a branch, PR, ticket, file, concept, or project tour: domain first, abbreviations written out, at your seniority level, one guided step at a time with cited code snippets and the next steps offered after each, and a local profile and reviews so each lesson builds on the last. |
 

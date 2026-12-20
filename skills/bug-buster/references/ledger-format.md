@@ -5,6 +5,7 @@ decision they write or change by hand counts the same as one made in triage.
 
 - `<branch>.md`: one ledger per branch. `review scope` prints its path. The title keeps the exact branch name.
 - `rules.md`: what holds for the whole project, shared by every branch.
+- `history.jsonl`: the totals and rejection reasons of removed ledgers, written by `review forget` for `review stats`.
 
 ## Ledger
 
@@ -14,9 +15,10 @@ Four sections, always in this order:
    not confirmed. Remove the mark when they confirm it, and change a confirmed line only with their approval.
 2. **Decisions**: one entry per finding ever reported, under a stable ID (`B1`, `B2`, …). Never reuse or renumber IDs.
    The next ID is the highest one plus 1.
-3. **Set aside**: real bugs that need no decision here, one line each, under their own stable IDs: `O1`, `O2`, … for older
-   bugs that were there before the change, and `L1`, `L2`, … for late ones, which are not Critical and were noticed in
-   code that was already reviewed. Remove a line when its bug is fixed or becomes a decision.
+3. **Set aside**: real bugs that need no decision here, one line each, under their own stable IDs: `O1`, `O2`, … for
+   older bugs that were there before the change, and `L1`, `L2`, … for late ones, which are not Critical and were
+   noticed in code that was already reviewed. A bug that only malformed input reaches does not belong here. Remove a
+   line when its bug is fixed or becomes a decision.
 4. **Runs**: one entry per run, oldest first.
 
 ````markdown
@@ -28,6 +30,7 @@ Main branch: main · Created: 2026-12-11
 
 - Feature: partners link accounts and share a feed, nudges, and subscription status.
 - Boundary: a partner sees only what the other partner shared; nothing after the link is revoked.
+- Requirement (#398): "A partner can leave at any time without asking the other one."
 - Assumption: no production user has a partner link yet. (inferred)
 
 ## Decisions
@@ -50,6 +53,7 @@ Main branch: main · Created: 2026-12-11
   ```ts
   entries.sort((a, b) => b.postedAt - a.postedAt)
   ```
+- Fix: sort by `id` when `postedAt` is equal.
 - Reason: ordering ties are acceptable for launch.
 - Decided: run 2
 
@@ -78,10 +82,12 @@ Main branch: main · Created: 2026-12-11
 ### Fields
 
 - **Status**: `open` (not decided yet), `fixed`, `accepted`, or `rejected`. Keep the heading's `ID · status · severity`
-  shape, because the script reads it.
+  shape and the field names, because the script reads them.
 - **Scenario**: `trigger → wrong result`. A regression names the original ID here.
+- **Requirement**: only for a missed requirement: the quoted sentence and its source.
+- **Fix**: the one-line suggestion from the report.
 - **Evidence**: the code that makes the current status true, copied exactly, in a fenced block under the file's path:
-  - open: the lines that cause the bug;
+  - open: the lines that cause the bug, or for something missing, the line where it belongs;
   - fixed: the lines that fix it;
   - accepted: the lines that cause the behavior the user accepts;
   - rejected: the guard that makes the code safe, or, if there is none, the lines that looked wrong.
@@ -89,10 +95,12 @@ Main branch: main · Created: 2026-12-11
   Quote 1–3 whole lines that occur only once in the file. Use several Evidence entries when the decision rests on several
   places. Indentation and blank lines are ignored when the script compares. Never quote a secret: choose another line.
 - **Reason**: required for `accepted` and `rejected`.
+- **Posted**: the link, when the finding was posted to a pull request.
 - **Checked**: required for `fixed`: the test, or what was traced.
 - **Result**: the verdict as reported, with the IDs when something is open: `OPEN: 2 to decide (B4, B5)`.
   `set aside` names what this run added to that list.
-- **Reviewed**: `everything, 84 files`, `changes since run 2, 9 of 84 files`, or `nothing new since run 2`.
+- **Reviewed**: `everything, 84 files`, `changes since run 2, 9 of 84 files`, `main moved since run 2`, or
+  `nothing new since run 2`.
 - **Decided**: the run in which the current status was set. Earlier run entries stay as they were reported.
 - **Run heading**: `Run <n> · <date> · <target> · HEAD <commit>`, then `(+ uncommitted)` when `review scope` says
   `uncommitted: true`. The target is `branch` (also for a PR), `uncommitted`, `range <a..b>`, or `code`, followed by the
