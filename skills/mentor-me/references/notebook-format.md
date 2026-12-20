@@ -107,7 +107,8 @@ Head: 3f2a9c1 + uncommitted
 - [ ] 5. How it works (2/2): the provider call and the ledger write · teaches: Ledger entry · needs: `PaymentGateway`
   interface, PSP
 - [ ] 6. Patterns and conventions: ports and adapters · teaches: ports and adapters · needs: `PaymentGateway` interface
-- [ ] 7. Wrap-up: watch-outs, sources, quiz · needs: steps 1–6
+- [ ] 7. Decisions: what this branch chose and assumed · teaches: refund retry limit · needs: `RefundSaga`
+- [ ] 8. Wrap-up: watch-outs, questions for a colleague, sources, quiz · needs: steps 1–7
 
 ## Why
 ## Domain terms
@@ -115,6 +116,7 @@ Head: 3f2a9c1 + uncommitted
 ## Hierarchy
 ## How it works
 ## Patterns and conventions
+## Decisions
 ## Watch-outs and next steps
 ## Sources
 ```
@@ -135,7 +137,7 @@ recent one.
 studied at, with `+ uncommitted` when the lesson also covers uncommitted work. A lesson that reads other repos lists
 each one's Head too, as in `billing-api: 91c02de`.
 
-The other sections hold the full lesson that the steps teach, with each diagram drawn in Mermaid instead of ASCII (a
-`classDiagram` for the hierarchy, a `flowchart` or `sequenceDiagram` for the flow), and the key code snippets, each
-under its `path/to/file.ext:12-26` citation. Line numbers refer to the Head commit. The abbreviation rule applies again
+The other sections hold the full lesson that the steps teach (**Decisions** only for a change topic), with each diagram
+drawn in Mermaid instead of ASCII (a `classDiagram` for the hierarchy, a `flowchart` or `sequenceDiagram` for the flow),
+and the key code snippets, each under its `path/to/file.ext:12-26` citation. Line numbers refer to the Head commit. The abbreviation rule applies again
 within the file: it must read on its own.

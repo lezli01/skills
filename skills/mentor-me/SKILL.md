@@ -57,7 +57,7 @@ These rules hold for **every reply** mentor-me sends, from the first question ab
   with a number, `next`, or a question of their own. Write the menu as plain chat text, so the step stays in view.
 - **Detours.** When the learner asks something off the route, answer it within the same size, then end with the menu,
   with "Back to Step N: <name>" as the first move. The quiz, a level change, and a resume follow the same rule.
-- **Check-in.** Every step that teaches (Step 1 through Patterns and conventions, and deeper detours) puts one
+- **Check-in.** Every step before the wrap-up, and every deeper detour, puts one
   optional check question right above the menu, about what this reply just explained and answerable from
   [known ground](#known-ground) alone (for example "Quick check: which layer writes the refund to the database?"). The
   wrap-up, the level question, and a resume recap have none. When the learner types an answer, reply with a one- or
@@ -139,11 +139,17 @@ one or two areas of the repo worth a lesson.
 | ---- | ------- | -------- |
 | **Branch changes** | "the changes on this branch" | `git diff $(git merge-base HEAD <main>)`, which includes uncommitted edits, the new files from `git ls-files --others --exclude-standard` (run at the repo root) that belong to the change, and `git log <base>..HEAD` |
 | **Pull request** | "PR 412", a PR URL | `gh pr view <n> --json title,body,baseRefName,headRefName,files,commits`, and `gh pr diff <n>` |
-| **Ticket** | "ABC-123", "#88" | the ticket, plus branches (`git branch -a --list '*ABC-123*'`), commits (`git log --all --grep ABC-123`), and PRs that mention it |
+| **Ticket** | "ABC-123", "#88" | the ticket, plus branches (`git branch -a --list '*ABC-123*'`), commits (`git log --all --grep ABC-123`), and PRs that mention it; with none of these, the existing code it is about, as below |
 | **Commit range** | "a1b2c3..HEAD" | `git log` and `git diff` over the range |
 | **Code** | a file, folder, class, or function | the code as it is now, and `git log` on its paths for its history |
 | **Concept** | "how does auth work here" | the code that implements it, found by searching names, routes, and config |
 | **Tour** | "tour", "give me an overview of this project" | the whole repo, as [references/path-and-tour.md](references/path-and-tour.md) describes |
+
+**A ticket nobody has started** is a lesson on the area it touches, as that area works today. Find the code from the
+ticket's terms, as for a concept, and say in the first reply that this is how the area was chosen. Why covers what the
+ticket asks for and means in the domain; the rest goes deepest where the task will touch the code. Include the tests that
+guard the area and one similar past change worth reading, found in `git log`. The lesson prepares the learner to do the
+task, so leave the design of the solution to them.
 
 Find the main branch with `git symbolic-ref refs/remotes/origin/HEAD`, falling back to `main` or `master`.
 
@@ -210,7 +216,7 @@ meaning.
 ## 5. Lesson file
 
 Write the full lesson into `.mentor-me/lessons/<YYYY-MM-DD>-<topic-slug>.md`, as the format file describes, with these
-sections in order (a tour has its own). The level sets the depth of each section; every section appears.
+sections in order (a tour has its own). The level sets the depth of each section; every section that applies appears.
 
 1. **Why**: the business or domain goal and the problem it solves, from the sources.
 2. **Domain terms**: each domain term the lesson uses, defined in plain words, with where it lives in the code.
@@ -220,17 +226,22 @@ sections in order (a tour has its own). The level sets the depth of each section
    For a change, say how the change delivers the goal from section 1.
 6. **Patterns and conventions**: the patterns and project conventions the code follows, and why this project uses
    them.
-7. **Watch-outs and next steps**: the non-obvious parts (edge cases, couplings, tests worth reading) and where to
-   explore next.
-8. **Sources**: every ticket, PR, page, and doc used, and any lookup that failed.
+7. **Decisions** (change topics only): what whoever merges this change answers for, often code an agent wrote. The
+   choices it made and the alternative each ruled out, what it assumes, and where it differs from the ticket or its own
+   description. Cite each one, and mark reasons no source states as inferred.
+8. **Watch-outs and next steps**: the non-obvious parts (edge cases, couplings, tests worth reading), where to explore
+   next, and **questions for a colleague**: up to three things the learner needs that no source explains, each phrased so
+   they can send it as it is, with what the code does show. Leave the questions out when there are none.
+9. **Sources**: every ticket, PR, page, and doc used, and any lookup that failed.
 
 The Hierarchy, How it works, and Patterns and conventions sections carry the key snippets, cited and formatted as in
 [Code snippets](#code-snippets), so the file reads on its own.
 
 Then plan the walkthrough and put it at the top of the file as its `## Walkthrough` checklist:
 
-- **Step 1** is Why. Where it sits, Hierarchy, How it works, and Patterns and conventions follow as one or more steps
-  each, split so every step fits the [Pacing](#pacing) size. Give How it works a step per few hops of the flow.
+- **Step 1** is Why. Where it sits, Hierarchy, How it works, Patterns and conventions, and, for a change, Decisions
+  follow as one or more steps each, split so every step fits the [Pacing](#pacing) size. Give How it works a step per
+  few hops of the flow.
 - Domain terms gets no step of its own: introduce each term in the step where it is first used.
 - The **last step** is the wrap-up: Watch-outs and next steps, Sources, and the quiz offer (see [7](#7-wrap-up)).
 - Each step has a short name, the concepts it **teaches**, and the concepts it **needs**. Every need is taught by an
@@ -284,6 +295,7 @@ The last step closes the lesson:
 
 - The watch-outs and 2–3 follow-ups specific to this lesson, such as a component to dig into, the tests to walk
   through, or a related concept, as the menu's moves.
+- The questions for a colleague, if the lesson has any.
 - The sources, in a short list.
 - An offer of a short, optional quiz, as [references/quiz.md](references/quiz.md) describes. When the path has a next
   lesson, the menu offers it too.

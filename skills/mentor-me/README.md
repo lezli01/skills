@@ -19,6 +19,10 @@ you're new here and teaches:
 - 🗺️ **Knows where to start, and when to stop.** On a project you've never seen, the tour shows what the system does,
   its main parts, and one request end to end, then suggests which lessons to take in which order. A topic too big for
   one lesson (10 steps at most) is split into a few, and you pick the first.
+- 🤝 **Helps you own the change.** Lessons on a branch or PR include the decisions behind it: what it chose, what it
+  assumes, and where it differs from the ticket. That helps most when an agent wrote the code and your name is on it.
+- 🙋 **Gives you better questions.** Where no source explains something, the wrap-up offers up to three specific
+  questions to send to a colleague.
 - 📖 **No unexplained jargon.** Every abbreviation is written out in full at its first use ("DTO (Data Transfer
   Object)"), every domain term is defined, and guessed meanings are marked as guesses.
 - 🎚️ **At your level.** You pick junior, medior, or senior once per project, and can set a different level for one
@@ -67,12 +71,14 @@ From the repo you're learning:
 ```
 
 With no topic, it explains the current branch's changes against the main branch. If there are none,
-it offers the project tour and other places to start. The first run in a repo asks your
+it offers the project tour and other places to start. For a ticket nobody has started, it teaches the existing code
+the ticket is about, so you're ready to do the task yourself. The first run in a repo asks your
 level.
 
-mentor-me studies the topic first, then walks you through it in short steps: **Why**, **Where it sits**,
-**Hierarchy**, **How it works**, and **Patterns and conventions**, with domain terms explained as they come up, and a
-wrap-up with watch-outs, sources, follow-ups, and an offer of a short quiz. Each reply ends with a menu like this one:
+mentor-me studies the topic first, then walks you through it in short steps: **Why**, **Where it sits**, **Hierarchy**,
+**How it works**, **Patterns and conventions**, and, for a change, **Decisions**, with domain terms explained as they
+come up, and a wrap-up with watch-outs, questions for a colleague, sources, follow-ups, and an offer of a short quiz.
+Each reply ends with a menu like this one:
 
 ```
 1. Next: How it works (1/3), from the API call to the saga (recommended)
