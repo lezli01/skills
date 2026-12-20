@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // keepup inventory: read-only scan of ONE agent's setup (the agent running keepup), user level and current project.
-// Prints JSON to stdout. Never prints secret values: env and header values, secret-looking args, and URL query strings
-// are redacted.
+// Prints JSON to stdout. Values are redacted unless recognised as harmless (see launch.mjs), so secrets stay out of it.
 // Usage: node inventory.mjs --agent <id> [--project <dir>]   (default project: current directory)
-// Agent ids: claude-code, codex, gemini-cli, antigravity-cli, cursor, copilot-cli, opencode, windsurf
+// Agent ids: claude-code, codex, gemini-cli, antigravity-cli, cursor, copilot-cli, opencode, windsurf. Any other id gets a
+// generic scan of the locations agents share.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { executablesIn, launchInfo, REDACTED, redactArgs, redactUrl, showCommand, stripCredentials, unwrap } from "./launch.mjs";
+import { parseToml } from "./toml.mjs";
 
 const HOME = homedir();
 const arg = (name) => { const i = process.argv.indexOf(name); return i > -1 ? process.argv[i + 1] : undefined; };
@@ -42,14 +45,18 @@ const AGENTS = [
     readsShared: true,
     // Custom prompts are deprecated in favour of skills.
     commands: [h(".codex", "prompts")],
-    settings: [h(".codex", "config.toml"), h(".codex", "hooks.json"), p(".codex", "hooks.json")],
+    settings: [h(".codex", "config.toml"), p(".codex", "config.toml"), h(".codex", "hooks.json"), p(".codex", "hooks.json")],
     instructions: [h(".codex", "AGENTS.md"), p("AGENTS.md")],
-    models: [[h(".codex", "config.toml"), "model"]],
+    models: [[h(".codex", "config.toml"), "model"], [p(".codex", "config.toml"), "model"]],
     modelEnv: ["OPENAI_MODEL"],
   },
   {
     id: "gemini-cli", bin: "gemini", npm: "@google/gemini-cli",
     dirs: [h(".gemini")],
+    // Antigravity keeps its files under ~/.gemini too, so the dir alone does not prove Gemini CLI is installed.
+    detect: h(".gemini", "settings.json"),
+    // `url` means SSE here; streamable HTTP is `httpUrl`.
+    urlTransport: "sse",
     mcp: [[h(".gemini", "settings.json"), "json", "mcpServers"], [p(".gemini", "settings.json"), "json", "mcpServers"]],
     skills: [h(".gemini", "skills"), p(".gemini", "skills")],
     readsShared: true,
@@ -75,11 +82,12 @@ const AGENTS = [
   {
     id: "copilot-cli", bin: "copilot", npm: "@github/copilot",
     dirs: [h(".copilot")],
-    mcp: [[h(".copilot", "mcp-config.json"), "json", "mcpServers"], [p(".github", "mcp.json"), "json", "mcpServers"]],
+    mcp: [[h(".copilot", "mcp-config.json"), "json", "mcpServers"], [p(".mcp.json"), "json", "mcpServers"], [p(".github", "mcp.json"), "json", "mcpServers"]],
     skills: [h(".copilot", "skills"), p(".github", "skills")],
     readsShared: true,
     compatSkills: [p(".claude", "skills")],
     settings: [h(".copilot", "config.json"), h(".copilot", "settings.json"), p(".github", "copilot", "settings.json"), p(".github", "copilot", "settings.local.json")],
+    hookDirs: [h(".copilot", "hooks"), p(".github", "hooks")],
     instructions: [h(".copilot", "copilot-instructions.md"), p(".github", "copilot-instructions.md"), p("AGENTS.md")],
   },
   {
@@ -104,15 +112,33 @@ const AGENTS = [
   {
     // Antigravity CLI replaced Gemini CLI for unpaid-tier users (2026-06).
     id: "antigravity-cli", bin: "agy",
-    dirs: [],
+    dirs: [h(".gemini", "antigravity-cli"), h(".gemini", "config")],
+    mcp: [[h(".gemini", "config", "mcp_config.json"), "json", "mcpServers"], [p(".agents", "mcp_config.json"), "json", "mcpServers"]],
+    // Google's docs name the first two; the `skills` CLI installs into the third.
+    skills: [h(".gemini", "skills"), h(".gemini", "antigravity-cli", "skills"), h(".gemini", "config", "skills"), p(".agents", "skills")],
+    extensions: [h(".gemini", "config", "plugins"), p(".agents", "plugins")],
+    settings: [h(".gemini", "antigravity-cli", "settings.json"), h(".gemini", "config", "hooks.json"), p(".agents", "hooks.json")],
+    instructions: [h(".gemini", "GEMINI.md"), p("GEMINI.md"), p("AGENTS.md")],
+    models: [[h(".gemini", "antigravity-cli", "settings.json"), "model"]],
   },
   {
+    // Renamed Devin Desktop in 2026; the config dirs kept their names.
     id: "windsurf", bin: "windsurf",
     dirs: [h(".codeium", "windsurf")],
     mcp: [[h(".codeium", "windsurf", "mcp_config.json"), "json", "mcpServers"]],
     skills: [h(".codeium", "windsurf", "skills"), p(".windsurf", "skills")],
+    readsShared: true,
+    commands: [p(".windsurf", "workflows")],
+    settings: [h(".codeium", "windsurf", "hooks.json"), p(".windsurf", "hooks.json")],
+    instructions: [h(".codeium", "windsurf", "memories", "global_rules.md"), h(".devin", "global_rules.md"), h(".devin", "rules"), p(".windsurfrules"), p(".windsurf", "rules"), p("AGENTS.md")],
   },
 ];
+// Any other agent: only the locations that agents share. The agent adds the rest by hand.
+const genericAgent = (id) => ({
+  id, generic: true, readsShared: true,
+  mcp: [[p(".mcp.json"), "json", "mcpServers"]],
+  instructions: [p("AGENTS.md")],
+});
 // Shared skill directories used by the `skills` CLI and several agents (`readsShared`).
 const SHARED_SKILL_DIRS = [h(".agents", "skills"), p(".agents", "skills")];
 const SKILL_LOCKS = [join(XDG_STATE, "skills", ".skill-lock.json"), h(".agents", ".skill-lock.json"), p("skills-lock.json")];
@@ -134,12 +160,14 @@ function run(cmd, args, timeout = 8000) {
     return null;
   }
 }
+// Names come from config files, some of them shipped by a repo or plugin, so they never pass through a shell.
 const which = (bin) => {
-  const out = WIN ? run("where", [bin]) : run("which", ["-a", bin]);
-  return out ? [...new Set(out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean))] : [];
+  if (!/^[\w@.+-]+$/.test(bin) || bin.startsWith("-")) return [];
+  try {
+    const out = execFileSync(WIN ? "where.exe" : "which", WIN ? [bin] : ["-a", bin], { encoding: "utf8", timeout: 8000, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+    return [...new Set(out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean))];
+  } catch { return []; }
 };
-// "npx.cmd" → "npx", "C:\\...\\uvx.exe" → "uvx"
-const cmdName = (c) => basename(String(c)).replace(/\.(cmd|exe|bat|ps1)$/i, "").toLowerCase();
 
 function stripJsonc(text) {
   let out = "", inStr = false, esc = false;
@@ -157,119 +185,68 @@ function readJson(f) {
   try { return JSON.parse(stripJsonc(readFileSync(f, "utf8"))); } catch { return undefined; }
 }
 
-// Minimal TOML reader for [mcp_servers.<name>] tables: string, bool, number, and string-array values.
-function readTomlTables(f, prefix) {
-  let text;
-  try { text = readFileSync(f, "utf8"); } catch { return undefined; }
-  const tables = {};
-  let current = null;
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.replace(/\s+#.*$/, "").trim();
-    if (!line || line.startsWith("#")) continue;
-    const t = line.match(/^\[([^\]]+)\]$/);
-    if (t) {
-      const path = t[1].split(".").map((s) => s.trim().replace(/^"|"$/g, ""));
-      current = path[0] === prefix && path.length >= 2 ? (tables[path[1]] ??= {}) : null;
-      if (current && path.length > 2) current = current[path.slice(2).join(".")] ??= {};
-      continue;
-    }
-    const kv = current && line.match(/^([A-Za-z0-9_.-]+)\s*=\s*(.+)$/);
-    if (!kv) continue;
-    let v = kv[2].trim();
-    try { v = JSON.parse(v.replace(/'/g, '"')); } catch { v = v.replace(/^["']|["']$/g, ""); }
-    current[kv[1]] = v;
-  }
-  return tables;
+const readToml = (f) => { try { return parseToml(readFileSync(f, "utf8")); } catch { return undefined; } };
+const readConfig = (f) => (f.endsWith(".toml") ? readToml(f) : readJson(f));
+
+// Replaces ~, $HOME, and the agent's own directory variables; unknown variables stay as they are.
+function expandVars(s, vars = {}) {
+  const all = { HOME, USERPROFILE: HOME, CLAUDE_PROJECT_DIR: PROJECT, ...vars };
+  return String(s).replace(/^~(?=[\\/]|$)/, () => HOME)
+    .replace(/\$\{(\w+)\}|\$env:(\w+)|\$(\w+)|%(\w+)%/gi, (m, a, b, c, d) => all[(a || b || c || d).toUpperCase()] ?? m);
+}
+// true, false, or why it cannot be checked from here.
+function resolveBin(bin) {
+  if (/^\.\.?[\\/]/.test(bin)) return { onPath: "relative-path", path: null };
+  if (/[$%]/.test(bin)) return { onPath: "unresolved-variable", path: null };
+  const path = /[\\/]/.test(bin) ? (exists(bin) ? bin : null) : which(bin)[0] || null;
+  return { onPath: Boolean(path), path };
 }
 
-// Args often carry credentials (`--api-key X`, `--token=X`, `Authorization: Bearer X`). Redact them, and any
-// value that looks like a token, before anything is printed.
-const SECRET_NAME = /(key|token|secret|password|passwd|auth|bearer|credential|pat)\b/i;
-const TOKEN_LIKE = /^(sk-|ctx7sk-|ghp_|gho_|ghu_|ghs_|github_pat_|glpat-|xox[abpr]-|AKIA|AIza|ya29\.|eyJ)|^[A-Za-z0-9_\-]{32,}$/;
-function redactArgs(args) {
-  const a = (args || []).map(String);
-  return a.map((x, i) => {
-    const m = x.match(/^(--?[\w.-]+)=(.*)$/);
-    if (m && SECRET_NAME.test(m[1])) return `${m[1]}=<redacted>`;
-    if (i > 0 && /^--?[\w.-]+$/.test(a[i - 1]) && SECRET_NAME.test(a[i - 1])) return "<redacted>";
-    if (/^(authorization|x-api-key|api-key)\s*:/i.test(x)) return x.split(":")[0] + ": <redacted>";
-    if (TOKEN_LIKE.test(x) || /^Bearer\s+/i.test(x)) return "<redacted>";
-    if (/^https?:\/\//.test(x)) return redactUrl(x);
-    return x;
-  });
+// One malformed entry is reported as an error, with no detail that could hold a secret, and never ends the run.
+function normalizeServer(name, def, source, opts = {}) {
+  const at = { name, source: tilde(source), plugin: opts.plugin };
+  try { return { ...at, ...describeServer(def, opts) }; } catch { return { ...at, error: "unreadable entry" }; }
 }
-
-function redactUrl(u) {
-  try { const url = new URL(u); const q = url.search ? "?<redacted>" : ""; return `${url.origin}${url.pathname}${q}`; } catch { return u; }
-}
-
-// Work out what a server launches, for registry lookups.
-function launchInfo(command, args = []) {
-  let cmd = command ? cmdName(command) : null;
-  let a = (args || []).map(String);
-  // Windows configs often wrap the launcher: `cmd /c npx -y pkg`.
-  if (cmd === "cmd" && /^\/c$/i.test(a[0] || "")) { cmd = cmdName(a[1] || ""); a = a.slice(2); }
-  const firstPkg = (skipFlags) => a.find((x, i) => !x.startsWith("-") && !(skipFlags.includes(a[i - 1])));
-  const split = (spec, registry) => {
-    if (!spec) return null;
-    const at = spec.lastIndexOf("@");
-    const hasVer = at > 0;
-    return { registry, package: hasVer ? spec.slice(0, at) : spec, pinned: hasVer ? spec.slice(at + 1) : null };
-  };
-  if (["npx", "bunx", "pnpx"].includes(cmd)) return split(firstPkg(["-p", "--package"]), "npm");
-  if (cmd === "pnpm" && a[0] === "dlx") return split(a.slice(1).find((x) => !x.startsWith("-")), "npm");
-  if (cmd === "uvx") {
-    const from = a.indexOf("--from");
-    const spec = from > -1 ? a[from + 1] : firstPkg(["--with", "--python", "-p"]);
-    const m = spec && spec.match(/^([A-Za-z0-9_.\-[\]]+?)(?:==|@)(.+)$/);
-    return m ? { registry: "pypi", package: m[1], pinned: m[2] } : spec ? { registry: "pypi", package: spec, pinned: null } : null;
-  }
-  if (cmd === "pipx" && a[0] === "run") return { registry: "pypi", package: a.slice(1).find((x) => !x.startsWith("-")), pinned: null };
-  if (cmd === "docker" || cmd === "podman") {
-    const img = a.slice(a.indexOf("run") + 1).find((x, i, arr) => !x.startsWith("-") && !["-e", "--env", "-v", "--volume", "--name", "--network", "-p"].includes(arr[i - 1]));
-    if (!img) return null;
-    const [name, tag] = img.split(/:(?=[^/]+$)/);
-    return { registry: "container", package: name, pinned: tag || "latest" };
-  }
-  if (cmd === "node" || cmd === "python" || cmd === "python3" || cmd === "bun" || cmd === "deno")
-    return { registry: "script", package: a.find((x) => !x.startsWith("-")) || null, pinned: null };
-  return cmd ? { registry: "binary", package: cmd, pinned: null } : null;
-}
-
-function normalizeServer(name, def, source) {
-  if (!def || typeof def !== "object") return null;
+function describeServer(def, { vars, urlTransport }) {
+  if (!def || typeof def !== "object" || Array.isArray(def)) throw new Error();
   // OpenCode: { type: "local", command: [bin, ...args] } | { type: "remote", url }
-  let command = def.command, args = def.args;
+  let command = def.command, args = def.args ?? [];
   if (Array.isArray(command)) { args = command.slice(1); command = command[0]; }
+  if (!Array.isArray(args) || (command != null && typeof command !== "string")) throw new Error();
+  args = args.map((x) => expandVars(x, vars));
+  if (command) command = expandVars(command, vars);
   const url = def.url || def.httpUrl || def.serverUrl;
-  const transport = def.type || def.transport || (url ? (/\/sse\/?$/.test(url) ? "sse?" : "http") : "stdio");
-  const relative = command ? /^\.\.?[\\/]/.test(String(command)) : false;
-  const binPath = command && !relative ? which(String(command))[0] || (exists(String(command)) ? String(command) : null) : null;
-  const launch = command ? launchInfo(command, args) : null;
-  if (launch?.pinned && TOKEN_LIKE.test(launch.pinned)) launch.pinned = "<redacted>";
+  const declared = def.type || def.transport;
+  const inferred = !url ? "stdio" : def.url && urlTransport ? urlTransport : /\/sse\/?$/.test(url) ? "sse?" : "http";
+  // `env A=b npx ...` and `cmd /c npx ...` run npx: report and check that.
+  const inner = command ? unwrap(command, args) : null;
+  const { index, ...launch } = inner ? launchInfo(inner.command, inner.args) : {};
+  const printed = redactArgs(args, inner && inner.offset !== null && index > -1 ? inner.offset + index : -1);
   return {
-    name, source: tilde(source),
-    transport,
-    command: command ?? null,
-    args: redactArgs(args),
-    secretInArgs: redactArgs(args).some((x) => x.includes("<redacted>")) || undefined,
-    url: url ? redactUrl(url) : null,
-    launch,
+    transport: typeof declared === "string" && /^[\w-]{1,20}$/.test(declared) ? declared : inferred,
+    command: command ? showCommand(command) : null,
+    args: printed.args.map(tilde),
+    secretInArgs: printed.secret || undefined,
+    url: url ? redactUrl(String(url)) : null,
+    launch: inner ? launch : null,
+    runs: inner && inner.command !== command ? showCommand(inner.command) : undefined,
     // Relative commands resolve against the agent's working directory, so they cannot be checked from here.
-    commandOnPath: command ? (relative ? "relative-path" : Boolean(binPath)) : null,
+    commandOnPath: inner ? resolveBin(inner.command).onPath : null,
     disabled: def.disabled === true || def.enabled === false || undefined,
-    envKeys: Object.keys(def.env || def.environment || {}),
-    headerKeys: Object.keys(def.headers || def.http_headers || {}),
+    envKeys: keysOf(def.env || def.environment),
+    headerKeys: keysOf(def.headers || def.http_headers),
   };
 }
+const keysOf = (o) => (o && typeof o === "object" && !Array.isArray(o) ? Object.keys(o) : []);
 
 function collectMcp(agent) {
   const out = [];
   for (const [file, format, key] of agent.mcp || []) {
     if (!exists(file)) continue;
     if (format === "toml") {
-      const tables = readTomlTables(file, key) || {};
-      for (const [n, d] of Object.entries(tables)) out.push(normalizeServer(n, d, file));
+      const data = readToml(file);
+      if (data === undefined) { out.push({ source: tilde(file), error: "unparseable" }); continue; }
+      for (const [n, d] of Object.entries(data[key] || {})) out.push(normalizeServer(n, d, file));
     } else if (format === "claude-projects") {
       const projects = readJson(file)?.projects || {};
       for (const [dir, cfg] of Object.entries(projects)) {
@@ -282,23 +259,76 @@ function collectMcp(agent) {
       let servers = data?.[key] || {};
       // OpenCode 2 nests servers: { "mcp": { "servers": { ... } } }
       if (servers.servers && typeof servers.servers === "object" && !servers.servers.command && !servers.servers.url) servers = servers.servers;
-      for (const [n, d] of Object.entries(servers)) out.push(normalizeServer(n, d, file));
+      for (const [n, d] of Object.entries(servers)) out.push(normalizeServer(n, d, file, { urlTransport: agent.urlTransport }));
     }
   }
-  return out.filter(Boolean);
+  return out;
 }
 
+// The top-level fields of a SKILL.md, including block (`>`, `|`) and wrapped values, plus metadata.version.
 function frontmatter(file) {
   try {
     const m = readFileSync(file, "utf8").match(/^---\r?\n([\s\S]*?)\r?\n---/);
     if (!m) return null;
     const fm = {};
+    let field = null;
     for (const line of m[1].split(/\r?\n/)) {
       const kv = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
-      if (kv) fm[kv[1]] = kv[2].replace(/^["']|["']$/g, "").trim();
+      if (kv) fm[field = kv[1]] = /^[|>][+-]?\d?[+-]?\s*(#.*)?$/.test(kv[2]) ? "" : kv[2].trim();
+      else if (field === "metadata") { const v = line.match(/^\s+version:\s*(.+)$/); if (v) fm.metadataVersion = v[1].trim(); }
+      else if (field && /^\s+\S/.test(line)) fm[field] = `${fm[field]} ${line.trim()}`.trim();
     }
+    for (const k of Object.keys(fm)) fm[k] = fm[k].replace(/^(["'])([\s\S]*)\1$/, "$2");
     return fm;
   } catch { return null; }
+}
+
+// Skills below a folder that has no SKILL.md of its own, as relative paths.
+function nestedSkills(dir, prefix = "", depth = 3) {
+  let entries = [];
+  try { entries = readdirSync(dir); } catch { return []; }
+  return entries.filter((e) => !e.startsWith(".") && e !== "node_modules" && isDir(join(dir, e))).flatMap((e) => {
+    const full = join(dir, e);
+    if (exists(join(full, "SKILL.md"))) return [prefix + e];
+    return depth > 1 ? nestedSkills(full, `${prefix}${e}/`, depth - 1) : [];
+  });
+}
+
+// Compares an installed skill with the hash the `skills` CLI locked: a git tree hash (40 hex) or its own SHA-256 over the
+// files (64 hex). true = edited since install, false = untouched, null = cannot tell.
+function editedSinceInstall(dir, entry) {
+  const locked = entry.computedHash || entry.skillFolderHash || "";
+  try {
+    if (/^[0-9a-f]{40}$/.test(locked)) {
+      if (gitTree(dir).toString("hex") === locked) return false;
+      return WIN ? null : true; // Windows has no executable bit, so a mismatch there proves nothing.
+    }
+    if (/^[0-9a-f]{64}$/.test(locked) && !entry.computedHashScope) return filesHash(dir) !== locked;
+  } catch {}
+  return null;
+}
+const SKIP_DIRS = new Set([".git", "__pycache__", "__pypackages__"]);
+const skillEntries = (dir) => readdirSync(dir).filter((e) => e !== ".DS_Store" && e !== "metadata.json" && !(SKIP_DIRS.has(e) && isDir(join(dir, e))));
+function gitTree(dir) {
+  const object = (type, body) => createHash("sha1").update(`${type} ${body.length}\0`).update(body).digest();
+  const rows = skillEntries(dir).map((name) => {
+    const f = join(dir, name), st = statSync(f);
+    return st.isDirectory() ? { sort: `${name}/`, name, mode: "40000", hash: gitTree(f) }
+      : { sort: name, name, mode: st.mode & 0o111 ? "100755" : "100644", hash: object("blob", readFileSync(f)) };
+  }).sort((a, b) => Buffer.compare(Buffer.from(a.sort), Buffer.from(b.sort)));
+  return object("tree", Buffer.concat(rows.map((r) => Buffer.concat([Buffer.from(`${r.mode} ${r.name}\0`), r.hash]))));
+}
+function filesHash(dir) {
+  const files = [];
+  const walk = (d, prefix) => { for (const e of skillEntries(d)) isDir(join(d, e)) ? walk(join(d, e), `${prefix}${e}/`) : files.push([Buffer.from(prefix + e), join(d, e)]); };
+  walk(dir, "");
+  const hash = createHash("sha256");
+  for (const [path, f] of files.sort((a, b) => Buffer.compare(a[0], b[0]))) {
+    let body = readFileSync(f);
+    if (!body.includes(0)) body = Buffer.from(body.toString("latin1").replaceAll("\r\n", "\n"), "latin1");
+    hash.update(path).update("\0").update(String(body.length)).update("\0").update(body);
+  }
+  return hash.digest("hex");
 }
 
 function collectSkills(dirs, owner) {
@@ -321,9 +351,9 @@ function collectSkills(dirs, owner) {
         brokenSymlink: broken || undefined,
         hasSkillMd: broken ? false : exists(skillMd),
         name: fm?.name, descriptionChars: fm?.description?.length,
-        version: fm?.version, isGitCheckout: exists(join(full, ".git")) || undefined,
-        // Nested skill folders (a dir of skills) are listed, not recursed.
-        nested: !broken && !exists(skillMd) && isDir(full) ? readdirSync(full).filter((x) => exists(join(full, x, "SKILL.md"))) : undefined,
+        version: fm?.version || fm?.metadataVersion, isGitCheckout: exists(join(full, ".git")) || undefined,
+        // A folder of skills rather than a skill: not a skill with a missing SKILL.md.
+        nested: !broken && !exists(skillMd) ? nestedSkills(full) : undefined,
       });
     }
   }
@@ -336,30 +366,42 @@ function listDir(dirs) {
   return out;
 }
 
-function hookCommands(settingsFile) {
-  const s = readJson(settingsFile);
-  if (!s) return [];
+// Handlers are { command } or, in Copilot and Windsurf, { bash, powershell }.
+const handlerLine = (x) => [x?.command, ...(WIN ? [x?.powershell, x?.bash] : [x?.bash, x?.powershell])].find((v) => typeof v === "string" && v);
+function hookCommands(config, source, extra = {}) {
   const out = [];
-  for (const [event, groups] of Object.entries(s.hooks || {})) {
+  for (const [event, groups] of Object.entries(config?.hooks || {})) {
     for (const g of Array.isArray(groups) ? groups : [groups]) {
-      for (const hk of g?.hooks || (g?.command ? [g] : [])) if (hk?.command) out.push({ event, command: hk.command });
+      for (const hk of Array.isArray(g?.hooks) ? g.hooks : [g]) if (handlerLine(hk)) out.push({ event, line: handlerLine(hk) });
     }
   }
-  if (s.statusLine?.command) out.push({ event: "statusLine", command: s.statusLine.command });
-  return out.map((x) => ({ ...x, source: tilde(settingsFile) }));
+  if (typeof config?.statusLine?.command === "string") out.push({ event: "statusLine", line: config.statusLine.command });
+  return out.map(({ event, line }) => ({
+    event, source: tilde(source), plugin: extra.plugin,
+    executables: executablesIn(line).map((x) => ({ bin: expandVars(x.bin, extra.vars), script: x.script && expandVars(x.script, extra.vars) })),
+  }));
 }
 
-function executableOf(command) {
-  const first = String(command).trim().match(/^"([^"]+)"|^'([^']+)'|^(\S+)/);
-  const bin = first ? first[1] || first[2] || first[3] : null;
-  if (!bin) return null;
-  const expandHome = (s) => s.replace(/^~(?=[\\/])/, HOME).replace(/\$HOME|\$\{HOME\}|%USERPROFILE%|\$env:USERPROFILE/gi, HOME);
-  const expanded = expandHome(bin);
-  if (["bash", "sh", "zsh", "node", "python", "python3", "py", "bun", "deno", "npx", "uvx", "powershell", "pwsh", "cmd"].includes(cmdName(expanded))) {
-    const script = String(command).split(/\s+/).slice(1).find((x) => !x.startsWith("-") && !/^\/c$/i.test(x));
-    return { bin: cmdName(expanded), script: script ? tilde(expandHome(script.replace(/^["']|["']$/g, ""))) : null };
-  }
-  return { bin: expanded };
+// Hooks, MCP servers, and skills that installed Claude Code plugins bring along.
+function pluginContents(root, id) {
+  const vars = { CLAUDE_PLUGIN_ROOT: root }, opts = { vars, plugin: id };
+  const manifestFile = join(root, ".claude-plugin", "plugin.json");
+  const manifest = readJson(manifestFile) || {};
+  // Manifest fields hold a path, the config itself, or a list of either.
+  const configs = (field, standard) => {
+    const found = new Map([[join(root, standard), readJson(join(root, standard))]]);
+    for (const x of [manifest[field] ?? []].flat()) {
+      if (typeof x === "string") found.set(resolve(root, x), readJson(resolve(root, x)));
+      else found.set(manifestFile, x);
+    }
+    return [...found].filter(([, v]) => v && typeof v === "object");
+  };
+  const skillDirs = [join(root, "skills"), ...[manifest.skills ?? []].flat().filter((x) => typeof x === "string").map((x) => resolve(root, x))];
+  return {
+    hooks: configs("hooks", join("hooks", "hooks.json")).flatMap(([f, c]) => hookCommands(c.hooks ? c : { hooks: c }, f, opts)),
+    mcp: configs("mcpServers", ".mcp.json").flatMap(([f, c]) => Object.entries(c.mcpServers || c).map(([n, d]) => normalizeServer(n, d, f, opts))),
+    skills: [...new Set(skillDirs.flatMap((d) => (exists(join(d, "SKILL.md")) ? [basename(d)] : nestedSkills(d, "", 1))))],
+  };
 }
 
 function modelSettings(agent) {
@@ -367,11 +409,7 @@ function modelSettings(agent) {
   const add = (source, model) => model && typeof model !== "object" && out.push({ source: tilde(source), model: String(model) });
   for (const [f, key] of agent.models || []) {
     if (!exists(f)) continue;
-    if (f.endsWith(".toml")) {
-      try { const m = readFileSync(f, "utf8").match(new RegExp(`^${key}\\s*=\\s*["']([^"']+)["']`, "m")); if (m) add(f, m[1]); } catch {}
-    } else {
-      add(f, key.split(".").reduce((o, k) => (o == null ? o : o[k]), readJson(f)));
-    }
+    add(f, key.split(".").reduce((o, k) => (o == null ? o : o[k]), readConfig(f)));
   }
   for (const k of agent.modelEnv || []) if (process.env[k]) out.push({ source: `env ${k}`, model: process.env[k] });
   return out;
@@ -400,18 +438,25 @@ function leftovers(dirs) {
   return [...groups.values()].map((g) => (g.count === 1 ? { file: g.file, modified: g.newest, bytes: g.bytes } : g));
 }
 
+// Earlier keepup runs: their copies of config files can hold credentials, so they should not pile up.
+function oldBackups(dir) {
+  if (!isDir(dir)) return [];
+  return readdirSync(dir).filter((e) => isDir(join(dir, e))).map((e) => ({ dir: tilde(join(dir, e)), modified: statSync(join(dir, e)).mtime.toISOString().slice(0, 10) }));
+}
+
 // ---------------------------------------------------------------- scan
 // Scope: the agent running keepup. Claude Code marks its child processes with CLAUDECODE=1; other agents pass --agent.
 const agentId = arg("--agent") || (process.env.CLAUDECODE ? "claude-code" : null);
-const agent = AGENTS.find((a) => a.id === agentId);
+const agent = AGENTS.find((a) => a.id === agentId) || (/^[a-z0-9][a-z0-9-]{0,40}$/.test(agentId || "") ? genericAgent(agentId) : null);
 if (!agent) {
-  process.stderr.write(`keepup inventory: ${agentId ? `unknown agent "${agentId}"` : "missing --agent"}. ` +
-    `Pass the agent running keepup: --agent ${AGENTS.map((a) => a.id).join("|")}\n`);
+  process.stderr.write(`keepup inventory: ${agentId ? "invalid agent id" : "missing --agent"}. ` +
+    `Pass the agent running keepup: --agent ${AGENTS.map((a) => a.id).join("|")}, or your own id for a generic scan\n`);
   process.exit(2);
 }
+if (agent.generic) process.stderr.write(`keepup inventory: no layout for "${agent.id}"; scanned only the shared locations. Known ids: ${AGENTS.map((a) => a.id).join(", ")}\n`);
 
 let bin = agent.bin;
-let paths = which(bin);
+let paths = bin ? which(bin) : [];
 for (const alt of agent.altBins || []) { if (paths.length) break; paths = which(alt); bin = alt; }
 const version = paths.length ? run(bin, ["--version"], 10000) : null;
 
@@ -425,7 +470,8 @@ const visibleNames = new Set(skills.map((x) => x.name || basename(x.dir)));
 // Skills symlinked into the shared dir are managed through it even when the agent does not read it directly.
 const linksShared = ownSkills.some((x) => x.symlinkTo && /[\\/]\.agents[\\/]skills[\\/]/.test(x.symlinkTo));
 
-const hooks = (agent.settings || []).filter((f) => f.endsWith(".json")).flatMap(hookCommands);
+const hookFiles = [...(agent.settings || []), ...(agent.hookDirs || []).filter(isDir).flatMap((d) => readdirSync(d).filter((f) => f.endsWith(".json")).map((f) => join(d, f)))];
+const hooks = hookFiles.filter(exists).flatMap((f) => hookCommands(readConfig(f), f));
 const mcpServers = collectMcp(agent);
 
 const result = {
@@ -434,13 +480,14 @@ const result = {
   project: tilde(PROJECT),
   agent: {
     id: agent.id,
+    layoutKnown: !agent.generic,
     detectedFrom: arg("--agent") ? "--agent" : "env CLAUDECODE",
     binaries: paths.map(tilde),
     duplicateInstalls: paths.length > 1 || undefined,
     version: version ? version.split("\n")[0] : null,
     npmPackage: agent.npm,
     configDirs: (agent.dirs || []).filter(isDir).map(tilde),
-    settingsFiles: (agent.settings || []).filter(exists).map((f) => ({ file: tilde(f), parses: f.endsWith(".toml") || readJson(f) !== undefined })),
+    settingsFiles: hookFiles.filter(exists).map((f) => ({ file: tilde(f), parses: readConfig(f) !== undefined })),
     instructionFiles: [...new Set((agent.instructions || []).filter(exists).map(tilde))],
     models: modelSettings(agent),
   },
@@ -455,8 +502,9 @@ const result = {
   helperCommands: [],
   runtimes: {},
   leftoverFiles: [],
+  keepupBackups: oldBackups(h(".keepup-backups")),
   // Other agents found on the machine are out of scope; keepup runs inside each one separately.
-  otherAgents: AGENTS.filter((a) => a !== agent && (which(a.bin).length || (a.dirs || []).some(isDir))).map((a) => a.id),
+  otherAgents: AGENTS.filter((a) => a !== agent && (which(a.bin).length || (a.detect ? exists(a.detect) : (a.dirs || []).some(isDir)))).map((a) => a.id),
 };
 
 for (const [name, args] of [["node", ["--version"]], ["npm", ["--version"]], ["uv", ["--version"]], ["pipx", ["--version"]], ["docker", ["--version"]], ["brew", ["--version"]], ["gh", ["--version"]], ["git", ["--version"]]]) {
@@ -472,7 +520,10 @@ if (agent.readsShared || linksShared) {
     const entries = Object.entries(lock.skills || {}).filter(([n]) => visibleNames.has(n));
     if (entries.length) result.skillLocks.push({
       file: tilde(f), version: lock.version,
-      skills: entries.map(([n, s]) => ({ name: n, source: s.source, sourceType: s.sourceType, updatedAt: s.updatedAt })),
+      skills: entries.map(([n, s]) => {
+        const dir = join(f.startsWith(PROJECT) && basename(f) === "skills-lock.json" ? p(".agents", "skills") : h(".agents", "skills"), n);
+        return { name: n, source: stripCredentials(s.source), sourceType: s.sourceType, updatedAt: s.updatedAt, dir: isDir(dir) ? tilde(dir) : null, locallyModified: isDir(dir) ? editedSinceInstall(dir, s) : null };
+      }),
     });
   }
 }
@@ -481,15 +532,26 @@ const cpDir = h(".claude", "plugins");
 if (agent.plugins === "claude" && isDir(cpDir)) {
   const installed = readJson(join(cpDir, "installed_plugins.json"));
   const markets = readJson(join(cpDir, "known_marketplaces.json"));
-  const enabled = readJson(h(".claude", "settings.json"))?.enabledPlugins || {};
+  const enabled = Object.assign({}, ...agent.settings.map((f) => readJson(f)?.enabledPlugins || {}));
+  const applies = (e) => !e.projectPath || PROJECT === e.projectPath || PROJECT.startsWith(join(e.projectPath, "/"));
   result.plugins = {
-    installed: Object.entries(installed?.plugins || {}).map(([id, entries]) => ({
-      id,
-      enabled: enabled[id],
-      installs: (Array.isArray(entries) ? entries : [entries]).map((e) => ({ scope: e.scope, version: e.version, gitCommitSha: e.gitCommitSha?.slice(0, 12), lastUpdated: e.lastUpdated, projectPath: tilde(e.projectPath) })),
-    })),
+    installed: Object.entries(installed?.plugins || {}).map(([id, entries]) => {
+      const installs = [entries].flat().filter(Boolean);
+      const root = installs.find((e) => applies(e) && e.installPath && isDir(e.installPath))?.installPath;
+      const contents = root ? pluginContents(root, id) : null;
+      // A disabled plugin's hooks and servers do not run.
+      if (contents && enabled[id] !== false) { hooks.push(...contents.hooks); mcpServers.push(...contents.mcp); }
+      return {
+        id,
+        enabled: enabled[id],
+        // Built-in marketplaces are not in the file, so false means "confirm", not "orphaned".
+        marketplaceInFile: Boolean(markets?.[id.slice(id.lastIndexOf("@") + 1)]),
+        installs: installs.map((e) => ({ scope: e.scope, version: e.version, gitCommitSha: e.gitCommitSha?.slice(0, 12), lastUpdated: e.lastUpdated, projectPath: tilde(e.projectPath), filesMissing: (e.installPath && !isDir(e.installPath)) || undefined })),
+        provides: contents && { skills: contents.skills, hooks: contents.hooks.length, mcpServers: contents.mcp.map((m) => m.name) },
+      };
+    }),
     enabledButNotInstalled: Object.keys(enabled).filter((id) => enabled[id] && !(installed?.plugins || {})[id]),
-    marketplaces: Object.entries(markets || {}).map(([n, m]) => ({ name: n, source: m?.source?.repo || m?.source?.url || m?.source?.path || m?.source?.source, lastUpdated: m?.lastUpdated })),
+    marketplaces: Object.entries(markets || {}).map(([n, m]) => ({ name: n, source: stripCredentials(m?.source?.repo || m?.source?.url || m?.source?.path || m?.source?.source), lastUpdated: m?.lastUpdated })),
   };
 }
 
@@ -497,31 +559,33 @@ if (agent.plugins === "claude" && isDir(cpDir)) {
 const helpers = new Map();
 const addHelper = (bin, usedBy) => {
   if (!bin) return;
-  const entry = helpers.get(bin) || { bin: tilde(bin), path: null, onPath: false, usedBy: [] };
-  if (/^\.\.?[\\/]/.test(bin)) {
-    // Resolved against the agent's working directory; cannot be checked from here.
-    entry.onPath = "relative-path";
-  } else {
-    const resolved = /[\\/]/.test(bin) ? (exists(bin) ? bin : null) : which(bin)[0] || null;
-    entry.path = resolved ? tilde(resolved) : null;
-    entry.onPath = Boolean(resolved);
-  }
+  const { onPath, path } = resolveBin(bin);
+  const entry = helpers.get(bin) || { bin: tilde(showCommand(bin)), path: tilde(path), onPath, usedBy: [] };
   if (!entry.usedBy.includes(usedBy)) entry.usedBy.push(usedBy);
   helpers.set(bin, entry);
 };
+const scripts = new Map();
 for (const hk of hooks) {
-  const ex = executableOf(hk.command);
-  if (!ex) continue;
-  addHelper(ex.bin, `${hk.event} hook (${hk.source})`);
-  if (ex.script && /[\\/]/.test(ex.script)) result.helperCommands.push({ script: ex.script, exists: exists(ex.script.replace(/^~/, HOME)), usedBy: `${hk.event} hook (${hk.source})` });
+  const usedBy = `${hk.event} hook (${hk.source})`;
+  for (const { bin, script } of hk.executables) {
+    addHelper(bin, usedBy);
+    if (!script || !/[\\/]/.test(script)) continue;
+    const { onPath } = resolveBin(script);
+    const entry = scripts.get(script) || { script: tilde(showCommand(script)), exists: onPath, usedBy: [] };
+    if (!entry.usedBy.includes(usedBy)) entry.usedBy.push(usedBy);
+    scripts.set(script, entry);
+  }
 }
-for (const s of mcpServers) if (s.command) addHelper(String(s.command), `MCP ${s.name} (${s.source})`);
-result.helperCommands.unshift(...helpers.values());
-// Hook commands can carry secrets inline; keep only the event, source, and executable.
-result.hooks = hooks.map(({ event, command, source }) => ({ event, source, executable: executableOf(command)?.bin ? tilde(executableOf(command).bin) : null }));
+for (const s of mcpServers) {
+  const bin = s.runs || s.command;
+  if (bin && bin !== REDACTED) addHelper(bin, `MCP ${s.name} (${s.source})`);
+}
+result.helperCommands = [...helpers.values(), ...scripts.values()];
+// Hook commands can carry secrets inline; keep only the event, source, and executables.
+result.hooks = hooks.map(({ executables, ...hk }) => ({ ...hk, executables: executables.map((x) => tilde(showCommand(x.bin))) }));
 
 // Leftover files in this agent's own config dirs (and its project dirs).
-const projectDirs = [...(agent.settings || []), ...(agent.mcp || []).map((m) => m[0])]
+const projectDirs = [...(agent.settings || []), ...(agent.hookDirs || []).map((d) => join(d, "x")), ...(agent.mcp || []).map((m) => m[0])]
   .filter((f) => f.startsWith(PROJECT)).map(dirname);
 result.leftoverFiles = leftovers([
   ...(agent.dirs || []).flatMap((d) => [d, join(d, "skills"), join(d, "plugins")]),

@@ -45,7 +45,7 @@ The agent replies with a report like this:
 
 ```
 keepup report: Claude Code
-42 items checked · 🔴 1 deprecated · 🟠 2 stale · 🟡 3 updates · ✅ 34 OK · 👤 2 need you
+43 items checked · 🔴 1 deprecated · 🟠 2 stale · 🟡 6 updates · ✅ 34 OK · 👤 2 need you
 
 #  Item                 Now → Proposed                                  Why                         👤
 🔴 Deprecated
@@ -64,18 +64,19 @@ Apply all 6, pick numbers (e.g. 1,4), or none?
 ```
 
 Reply with `all`, a list of numbers, or `none`. Backups of every edited or removed file go to
-`~/.keepup-backups/<timestamp>/`.
+`~/.keepup-backups/<timestamp>/`, readable only by you. They can contain credentials from your config files, so delete them
+once everything works; keepup offers to remove the ones older than 30 days.
 
 ## What it checks
 
 | Area | Examples |
 | --- | --- |
 | The agent | installed vs latest version, duplicate installs, its built-in health check |
-| Skills | every skill the agent loads (its own dirs, the shared `~/.agents/skills`, and other agents' dirs it reads): `npx skills check` for managed skills; source, duplicates, and outdated instructions for hand-installed ones |
+| Skills | every skill the agent loads (its own dirs, the shared `~/.agents/skills`, and other agents' dirs it reads): `npx skills check` for managed skills; source, duplicates, and outdated instructions for hand-installed ones; skills you edited yourself, so an update never overwrites them unasked |
 | MCP servers | npm / PyPI / Docker / binary versions, deprecated or archived packages, the deprecated SSE transport, missing commands, duplicates |
-| Plugins & extensions | the agent's plugins and marketplaces or extensions |
+| Plugins & extensions | the agent's plugins and marketplaces or extensions; in Claude Code, also the hooks and MCP servers plugins bring along |
 | Hooks & helper CLIs | tools called by hooks, status lines, and MCP launchers: missing from `PATH` or outdated |
-| Config & instructions | retired model IDs, deprecated settings keys, instructions that name tools you no longer have, leftover `.bak`/`.tmp` files |
+| Config & instructions | retired model IDs, deprecated settings keys, instructions that name tools you no longer have, leftover `.bak`/`.tmp` files, old keepup backups |
 
 ## Requirements
 
@@ -93,12 +94,15 @@ uv, pipx, cargo, or the agent's own updater.
 
 Works in any agent supported by the [`skills` CLI](https://github.com/vercel-labs/skills). It knows the config layout of
 Claude Code, OpenAI Codex CLI, Gemini CLI and Antigravity CLI, Cursor, GitHub Copilot CLI, OpenCode, and Windsurf, and
-audits whichever of them it runs in. Agents without a question tool get the approval prompt as a normal chat message.
+audits whichever of them it runs in. In any other agent the script covers only the shared locations (`.agents/skills`,
+`.mcp.json`, `AGENTS.md`), and the agent finds the rest from its own docs. Agents without a question tool get the approval prompt as a normal chat message.
 
 ## Safety
 
 - Scoped to the agent it runs in; other agents' config is never touched. Removing or breaking-changing something other
   agents share (a skill in `~/.agents/skills`, a helper CLI) always asks you first.
-- Read-only until you approve; no secret values (env vars, headers, tokens) ever appear in the report.
-- Every edited or removed file is backed up first. Removed files are moved, not deleted.
+- Read-only until you approve. The inventory script prints only values it recognises as harmless and redacts the rest, so
+  env vars, headers, and tokens stay out of the report.
+- Every edited or removed file, and every skill folder it updates, is backed up first. Removed files are moved, not deleted.
+- A skill you changed since installing it is updated only if you choose to overwrite your edits.
 - Instruction files (`CLAUDE.md`, `AGENTS.md`, ...) are only edited with your approval of the exact change.

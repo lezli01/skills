@@ -4,7 +4,7 @@ description: Audits the setup of the agent running it (the agent itself and its 
 license: MIT
 metadata:
   author: lezli01
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # keepup
@@ -23,7 +23,8 @@ PowerShell (`where.exe` instead of `which`, `$env:USERPROFILE` for `~`).
 ## 1. Inventory
 
 Run the inventory script from the project root, passing your own agent ID: `claude-code`, `codex`, `gemini-cli`,
-`antigravity-cli`, `cursor`, `copilot-cli`, `opencode`, or `windsurf`. It is read-only and prints JSON:
+`antigravity-cli`, `cursor`, `copilot-cli`, `opencode`, or `windsurf`. Any other agent passes its own short name and gets a
+scan of the shared locations only. The script is read-only and prints JSON:
 
 ```bash
 node <this-skill-dir>/scripts/inventory.mjs --agent <your-id>
@@ -32,12 +33,15 @@ node <this-skill-dir>/scripts/inventory.mjs --agent <your-id>
 For that agent it reports its version and install path, MCP servers, the skills it loads (its own dirs, plus the shared
 `.agents/skills` dirs and other agents' dirs when it reads them), skill lock entries, plugins and marketplaces, hooks and
 the status line (with the helper CLIs they call), configured models, instruction files, and leftover backup or temp
-files. It never prints secret values (env, headers, secret-looking args, and URL query strings are redacted).
+files. In Claude Code it includes the hooks, MCP servers, and skills that plugins bring along (marked `plugin`). Values it
+does not recognise as harmless print as `<redacted>`; when you open a config file to see one, keep it out of the report.
+An entry with an `error`, or a `launch` with `package: null`, could not be read: look at that entry yourself.
 `otherAgents` lists the other agents it found, for the closing note only.
 
 Then cross-check with your own listing commands from [references/agents.md](references/agents.md) (for example
 `claude mcp list` and `claude plugin list` in Claude Code), which see items the script cannot, such as managed or
-enterprise config. When Node.js is missing, build the inventory by hand from that file's section for you.
+enterprise config. When Node.js is missing, build the inventory by hand from that file's section for you. When
+`agent.layoutKnown` is false, follow its **Any other agent** section to add what the script could not know.
 
 Some items are shared with other agents: a skill in `~/.agents/skills`, a helper CLI, a runtime. Updating them is in scope
 because you depend on them. Mark a removal or a breaking change to a shared item **needs you**, and name in the report
@@ -71,7 +75,7 @@ Done when every inventory item has a status backed by evidence; **Unknown** is a
 ## 3. Report
 
 Present the report in the format of [references/report.md](references/report.md): a one-line summary, a numbered
-action list grouped by status, the OK items collapsed, and every **needs you** item marked with what the user will have to do.
+action list grouped by status, the OK items in one short line, and every **needs you** item marked with what the user will have to do.
 
 Then ask which actions to apply: all, a list of numbers, or none. Use the agent's question tool when it has one.
 Stop here until the user answers.
@@ -80,12 +84,26 @@ Stop here until the user answers.
 
 Apply only the approved actions, in this order, so that each layer is current before anything that depends on it:
 
-1. Back up every config file you will edit to `~/.keepup-backups/<timestamp>/` (on Windows
-   `%USERPROFILE%\.keepup-backups\<timestamp>\`), keeping its path relative to the home directory. Copy with `node -e` and
-   `fs.cpSync` when the shell has no portable copy command.
+1. Back up every config file you will edit, and the whole folder of every skill you will update, replace, or remove, to
+   `~/.keepup-backups/<timestamp>/` (on Windows `%USERPROFILE%\.keepup-backups\<timestamp>\`), keeping its path relative to
+   the home directory. These copies can hold credentials, so first create the folder readable by the user alone (on
+   Windows it inherits the user profile's permissions), and never put it inside a repository or a synced folder:
+
+   ```bash
+   node -e "const d=process.argv[1]; fs.mkdirSync(d,{recursive:true}); fs.chmodSync(d,0o700)" <backup-folder>
+   ```
+
+   This copies a file or folder on any OS, and copies a symlinked skill's content rather than the link:
+
+   ```bash
+   node -e "fs.cpSync(process.argv[1], process.argv[2], {recursive: true, dereference: true})" <source> <destination>
+   ```
+
+   Check that each copy exists before changing its original; skip the action when its backup failed.
 2. Helper CLIs and runtimes the setup calls (hook commands, MCP launchers).
 3. MCP servers: version bumps, replacements, transport migrations, removals.
-4. Skills, then plugins and their marketplaces.
+4. Skills, then plugins and their marketplaces. Update skills by name (`npx skills update <name> <name> -g -y`), leaving out
+   every locally modified skill the user did not explicitly agree to overwrite.
 5. Config cleanups: stale model IDs, deprecated keys, duplicate or leftover files. Move removed files into the backup
    folder instead of deleting them.
 6. The agent itself, last, because the update may need a restart.
@@ -102,6 +120,6 @@ Re-run the inventory script and the checks for every item you changed. Then give
 - what was updated, replaced, or removed, as before → after;
 - what failed, with the error;
 - what still needs the user, in the order to do it (restart the agent last);
-- where the backups are.
+- where the backups are, that they can contain credentials, and that they can be deleted once everything works.
 
 Done when every approved action shows as **OK** on re-check, or appears in the summary as failed or waiting on the user.

@@ -1,14 +1,14 @@
 # Report format
 
 The user reads this report to decide what to approve, so it must be quick to scan: lead with the counts, put every
-action in one numbered list, and push the OK items to the end.
+action in one numbered list, and push the OK items to the end. Use only plain Markdown: terminals show HTML tags as text.
 
 ## Template
 
 ````markdown
 ## keepup report: Claude Code
 
-**42 items checked** · 🔴 2 deprecated · 🟠 3 stale · 🟡 5 updates · ✅ 30 OK · ❔ 2 unknown · 👤 3 need you
+**36 items checked** · 🔴 1 deprecated · 🟠 2 stale · 🟡 2 updates · ✅ 30 OK · ❔ 1 unknown · 👤 2 need you
 
 ### Actions
 
@@ -34,19 +34,18 @@ action in one numbered list, and push the OK items to the end.
 
 Out of scope: Codex and Cursor are also installed here. Run keepup inside each of them to check their setups.
 
-<details><summary>✅ 30 items OK</summary>
-
-Claude Code plugins (3), skills (8), MCP servers (4), helper CLIs (6), ...
-
-</details>
+**✅ 30 OK:** plugins (3), skills (12), MCP servers (4), helper CLIs (6), config files (5)
 
 Apply all 5 actions, pick numbers (e.g. `1,4,5`), or none?
 ````
 
 ## Rules
 
+- **The counts are items and must add up**: deprecated + stale + updates + OK + unknown = items checked. 👤 counts actions
+  already included in those, so it stays out of the sum.
 - **One row per action.** When one fix covers several items (for example, one `npx skills update` updates many skills), list it
-  once and name the items in **Item**.
+  once and name the items in **Item**. A locally modified skill always gets its own row, marked `choose`, saying that the
+  update overwrites the user's edits.
 - **Proposed** is the concrete end state: a version, a replacement, `remove`, or the corrected value.
 - **Why** gives one piece of evidence, linked when it is a URL. Leave detailed explanations out of the table.
 - **👤** names what the user will have to do (`restart`, `sudo`, `re-auth`, `GUI`, `choose`), or stays empty.
