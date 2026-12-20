@@ -1,13 +1,15 @@
 # Checks
 
-How to decide each inventory item's status. Each section lists the commands to run and the signals that mean
+How to decide each inventory item's status. `scripts/check.mjs` already applies the version, deprecation, archive, and
+missing-file rules below; use this file for items it marks with `review`, for what it cannot see, and when Node.js is missing. Each section lists the commands to run and the signals that mean
 **Deprecated**, **Stale**, or **Update**. Agent-specific commands and paths are in [agents.md](agents.md).
 
 ## The agent
 
-- Compare the installed version (`<agent> --version`) with the latest release in the agent's registry or release
-  feed. For npm-distributed agents: `npm view <package> version`.
-- **Update** when they differ; note the install method so the update uses the same one (npm, Homebrew, native
+- Compare the installed version (`<agent> --version`) with the newest release on the channel it follows, not with the
+  newest release of all. The channel comes from the agent's settings or the package manager that installed it. For
+  npm-distributed agents, `npm view <package> dist-tags` lists every channel; `latest` applies when none is configured.
+- **Update** when the installed version is older than that. Equal or newer is **OK**; note the install method so the update uses the same one (npm, Homebrew, native
   installer, desktop app). A package manager other than the one that installed the agent can install a second copy;
   check that `which -a <agent>` (Windows: `where.exe <agent>`) lists only one. The inventory's `duplicateInstalls`
   flags this.
@@ -17,27 +19,35 @@ How to decide each inventory item's status. Each section lists the commands to r
 ## Skills
 
 - **Managed by the `skills` CLI** (listed in `~/.agents/.skill-lock.json`, `$XDG_STATE_HOME/skills/.skill-lock.json`,
-  or a project `skills-lock.json`): run `npx skills check` (exit code 1 means updates exist) for both scopes, `-g`
-  and project. One `npx skills update -g -y` / `npx skills update -p -y` action covers all of them.
+  or a project `skills-lock.json`): run `npx skills check` for both scopes, `-g` and project. Read its output, not
+  its exit code, which is 1 in three cases: `has an update` (**Update**), `has local changes` (locally modified, below),
+  and `Failed to check` (**Unknown**, with the error). One `npx skills update <names> -g -y` / `npx skills update <names> -p -y` action covers all the unmodified ones.
+- **Locally modified** (`locallyModified: true` in the inventory's `skillLocks`): the files differ from what was installed,
+  and an update overwrites them. Give each one its own action, **needs you**: keep the edits and skip the update, or
+  overwrite them (the backup keeps a copy). `null` means the script could not tell; compare the folder with its source
+  before updating, and treat it as modified when you cannot.
 - **Installed by a plugin**: covered by the plugin's update.
 - **Unmanaged** (copied by hand, symlinked, or synced by another tool): find where it came from (a `source`/`repository`
   field in its frontmatter, a git checkout, or a symlink target) and compare it with that source. With no source,
   judge the content:
   - **Stale** when it tells the agent to use a tool, command, flag, API, model ID, or file that no longer exists or
     has been renamed; when another installed skill does the same job (a duplicate); or when its `SKILL.md` is
-    missing or its frontmatter lacks `name`/`description`.
+    missing or its frontmatter lacks `name`/`description`. A folder whose inventory entry has a non-empty `nested` list is
+    a container, not a broken skill: the app that syncs it manages the skills inside, so report it as **OK**.
   - Broken symlinks, and the same skill installed at different versions in different agent directories, are **Stale**.
 - Spot-check that each skill's `description` still matches what the skill does.
 
 ## MCP servers
 
-Work out how each server is launched:
+Work out how each server is launched. The inventory's `launch` has it already, seen through `env` and `cmd /c` wrappers: a
+`pinned` version, or a `constraint` such as `>=1.0` (an update inside the range needs no action). A server with a `plugin`
+is updated with that plugin; do not edit it in place.
 
 | Launch | Package | Latest / deprecation |
 | --- | --- | --- |
 | `npx -y pkg[@ver]`, `bunx pkg` | npm | `npm view <pkg> version deprecated repository.url` |
-| `uvx pkg[@ver]`, `pipx run pkg` | PyPI | `https://pypi.org/pypi/<pkg>/json` → `info.version`; archived/deprecated status from `https://pypi.org/simple/<pkg>/` with header `Accept: application/vnd.pypi.simple.v1+json` → `project-status` |
-| `docker run image[:tag]` | container | the image's registry tags; a `latest` tag only updates after `docker pull` |
+| `uvx pkg[@ver]`, `uv tool run pkg`, `pipx run pkg` | PyPI | `https://pypi.org/pypi/<pkg>/json` → `info.version`; archived/deprecated status from `https://pypi.org/simple/<pkg>/` with header `Accept: application/vnd.pypi.simple.v1+json` → `project-status` |
+| `docker run image[:tag]` | container | the image's registry tags; a `latest` tag only updates after `docker pull`; an image pinned by digest never moves, so compare its digest with the tag's current one |
 | local binary (`codegraph serve`) | the binary | its own `--version` and update/upgrade command, then its release feed |
 | `url` (http / streamable HTTP / SSE) | remote | the provider's docs; is the endpoint still the one they publish? |
 
@@ -75,13 +85,18 @@ Signals:
   the refreshed index), or its repo is archived.
 - **Stale**: installed but disabled for a long time, enabled in settings but not installed, or a marketplace with
   no installed plugins.
+- `marketplaceInFile: false` in the inventory is not a finding by itself: built-in marketplaces are missing from that file.
+  Look for the marketplace in `claude plugin marketplace list`. The plugin is **Stale** only when it is absent there too,
+  because nothing can update it any more.
+- `filesMissing: true`: the plugin is registered but its files are gone. **Stale**; reinstall or remove it.
+- A missing script or executable in a plugin's own hook is that plugin's bug: update the plugin, or propose disabling it.
 
 ## Hooks, status lines, and helper CLIs
 
 The inventory lists the executables that hooks, status lines, and MCP servers call.
 
 - **Stale**: the executable is missing from `PATH` (the hook fails every time it fires), or the script path does
-  not exist.
+  not exist. `relative-path` and `unresolved-variable` mean the script could not check it; resolve the path yourself.
 - **Update**: the tool has a newer release. Use the tool's own check first (many print a notice, such as
   "v1.6.2 is available", or have an `upgrade`/`update` subcommand), then its package manager:
   - any OS: `npm outdated -g`, `uv tool list` / `pipx list --short` against PyPI, `cargo install --list` against crates.io;
@@ -110,5 +125,7 @@ Instruction files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, rules files) and setti
   and flag the one that is ignored, or the settings that conflict. Propose moving these files to the backup folder.
   Leave alone files modified in the last 7 days, and backups an app rotates itself (they reappear after every
   run); report them as **OK**.
-- An API key passed as a literal in MCP `args` or config: the inventory redacts it, but flag it as **Stale**
+- **Stale** backups: folders in the inventory's `keepupBackups` older than 30 days, as one action. They can hold
+  credentials, so once approved delete them for good instead of moving them to the new backup folder.
+- An API key passed as a literal in MCP `args` (`secretInArgs`) or config: the inventory redacts it, but flag it as **Stale**
   with the fix of moving it to an env var or the agent's secret store.

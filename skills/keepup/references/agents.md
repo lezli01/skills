@@ -14,6 +14,8 @@ Shared by several agents (the `skills` CLI writes here too): skills in `~/.agent
 ## Claude Code
 
 - **Version**: `claude --version`. Latest: `npm view @anthropic-ai/claude-code dist-tags` (`latest` and `stable` channels).
+  Compare with the channel in the `autoUpdatesChannel` setting (`latest` when unset). For a Homebrew, WinGet, or Linux
+  package, compare with the version that package manager offers.
 - **Update** with the method that installed it:
   - Native installer (`~/.local/bin/claude`; on Windows `%USERPROFILE%\.local\bin\claude.exe`): updates itself in the background;
     `claude update` forces it. The `autoUpdatesChannel` setting picks `latest` or `stable`.
@@ -73,6 +75,19 @@ Shared by several agents (the `skills` CLI writes here too): skills in `~/.agent
   `experimental.topicUpdateNarration` → `general.topicUpdateNarration`.
 - **Other**: commands in `~/.gemini/commands/*.toml`; `hooks` in settings; instructions in `GEMINI.md`.
 
+### Antigravity CLI
+
+- **Version**: `agy --version`; check `agy --help` for its update command.
+- **MCP**: `~/.gemini/config/mcp_config.json` and `<project>/.agents/mcp_config.json`, managed with `/mcp`. When both files use one
+  name, the server that is already running keeps it: flag the duplicate. Servers left in `~/.gemini/settings.json` belong
+  to Gemini CLI and are not loaded.
+- **Skills**: `~/.gemini/skills`, `~/.gemini/antigravity-cli/skills`, and `<project>/.agents/skills`. The `skills` CLI installs global
+  ones in `~/.gemini/config/skills`, which Google's migration page does not list: check that they load. `<project>/.gemini/skills`
+  is no longer read; propose moving those to `.agents/skills`.
+- **Plugins**: `~/.gemini/config/plugins/<plugin>/` and `<project>/.agents/plugins/<plugin>/`.
+- **Other**: settings in `~/.gemini/antigravity-cli/settings.json`; hooks in `~/.gemini/config/hooks.json` and
+  `<project>/.agents/hooks.json` (a `hooks` key in `settings.json` is never loaded: **Stale**); instructions in `GEMINI.md` or `AGENTS.md`.
+
 ## Cursor (IDE and CLI)
 
 - **CLI** (`agent`, alias `cursor-agent`): `agent --version`; `agent update`. Updates itself by default. There is no
@@ -98,7 +113,8 @@ Shared by several agents (the `skills` CLI writes here too): skills in `~/.agent
   `copilot skill list|remove`.
 - **Plugins**: `copilot plugin list|update|uninstall`; the default marketplace is `github/awesome-copilot`.
 - **Deprecated**: the `--config-dir` flag (use `COPILOT_HOME`); `copilot plugins` (plural) is a legacy alias.
-- **Other**: settings in `~/.copilot/settings.json` and `.github/copilot/settings*.json`; hooks in `.github/hooks/*.json`;
+- **Other**: settings in `~/.copilot/settings.json` and `.github/copilot/settings*.json`; hooks in `.github/hooks/*.json`,
+  `~/.copilot/hooks/*.json`, or the `hooks` key of `~/.copilot/settings.json`;
   instructions in `~/.copilot/copilot-instructions.md`, `.github/copilot-instructions.md`, and
   `.github/instructions/**/*.instructions.md` (`copilot instruction list`).
 
@@ -117,3 +133,19 @@ Shared by several agents (the `skills` CLI writes here too): skills in `~/.agent
 - **Plugins**: the `plugin` array of npm package names in the config; there is no list or update command, so compare each with
   `npm view <pkg> version`.
 - **Other**: `agents/` and `commands/` dirs; `AGENTS.md`; diagnostics with `opencode debug config|paths`.
+
+## Windsurf (Devin Desktop)
+
+- Renamed Devin Desktop; its docs moved to https://docs.devin.ai/desktop and the config dirs below kept their names. A desktop app
+  that updates itself; an update needs the user to restart it (**needs you**).
+- **MCP**: `mcpServers` in `~/.codeium/windsurf/mcp_config.json` (global only). Remote servers use `serverUrl` or `url`.
+- **Skills**: `~/.codeium/windsurf/skills`, `.windsurf/skills`, plus the shared `.agents/skills` dirs. It also reads the
+  `.claude/skills` dirs when Claude Code config reading is turned on.
+- **Other**: hooks in `~/.codeium/windsurf/hooks.json` and `.windsurf/hooks.json`; workflows in `.windsurf/workflows/*.md`;
+  rules in `~/.devin/rules/*.md`, `~/.devin/global_rules.md`, `.windsurf/rules/*.md`, the older `.windsurfrules`, and `AGENTS.md`.
+
+## Any other agent
+
+The inventory covers only the shared skill dirs, `<project>/.mcp.json`, and `<project>/AGENTS.md`. From your own `--help` and official
+docs, find your version and update command, MCP config, skills dirs (`npx skills ls -g --json` helps), hooks, plugins, settings, and
+instruction files, and add them to the working list. Report as **Unknown** any category you cannot locate.
