@@ -1,13 +1,14 @@
 # Notebook format
 
-The `.mentor-me/` folder at the repo root is the learner's notebook for this project. It is plain Markdown, so the
-learner can read and edit it. Respect their edits: an entry they wrote or changed by hand counts the same as one you
+The `.mentor-me/` folder at the root of the repo's main checkout is the learner's notebook for this project, shared by
+all its worktrees. It is plain Markdown, so the learner can read and edit it. Respect their edits: an entry they wrote or changed by hand counts the same as one you
 recorded.
 
 ```text
 .mentor-me/
   profile.md                         # level, sessions, concepts taught
   glossary.md                        # domain terms and abbreviations
+  path.md                            # lessons still ahead, once there are some
   lessons/2026-12-16-order-refunds.md
 ```
 
@@ -16,25 +17,35 @@ recorded.
 ```markdown
 # mentor-me profile
 
-Level: medior · Since: 2026-12-02 · Sessions: 7 · Last level check: session 0
+Level: medior (Angular: junior) · Since: 2026-12-02 · Sessions: 7 · Last level check: session 0
 
 ## Concepts taught
 
-- **Refund saga** (domain): a refund runs as a sequence of steps that undo each other on failure.
-  Taught: [2026-12-16 order refunds](lessons/2026-12-16-order-refunds.md) · Status: solid
+- **Refund saga** (domain, see glossary).
+  Taught: [2026-12-16 order refunds](lessons/2026-12-16-order-refunds.md) · Status: solid (check 2026-12-16)
 - **`PaymentGateway` interface** (code): the port every payment provider implements.
   Taught: [2026-12-16 order refunds](lessons/2026-12-16-order-refunds.md) · Status: shaky (check 2026-12-16)
 ```
 
-- **Level**: `junior`, `medior`, or `senior`. Change it only when the learner asks.
+- **Level**: `junior`, `medior`, or `senior`, with any per-technology levels in brackets. Change it only when the
+  learner asks.
 - **Sessions**: the number of lessons started (counted when the lesson file is written). **Last level check**: the
-  session number of the last level-review
-  suggestion; suggest again only 10 or more sessions later.
-- **Concepts taught**: one entry per concept, with its kind (`domain`, `code`, `architecture`, `pattern`, or
-  `tooling`), a one-line meaning, the lessons that taught it, and a status:
-  - `taught`: explained in a walkthrough step the learner walked, never checked or quizzed.
-  - `solid`: answered correctly in a step's check question or a quiz.
-  - `shaky`: missed in a step's check question or a quiz; the next lesson that uses it explains it again in full, then sets it back to `taught`.
+  session number of the last level-review suggestion; suggest again only 10 or more sessions later.
+- **Concepts taught**: the concepts worth carrying to other lessons, usually 3–8 per lesson: domain ideas, parts of the
+  architecture, patterns, conventions, and the few types or functions that other features build on. Everything else the
+  lesson explained stays in its `Covered:` notes. One entry per concept, with its kind (`domain`, `code`,
+  `architecture`, `pattern`, or `tooling`), a one-line meaning (or `see glossary` when the glossary defines it), the
+  lessons that taught it, and a status with the date it was last checked.
+
+**Status rules**, the same for check questions, warm-ups, quizzes, and reviews:
+
+- `taught`: explained in a walkthrough step, and not yet checked.
+- `solid`: the learner answered a question about this concept correctly, showing they understand its one-line meaning.
+- `shaky`: the learner missed a question about it. It stays `shaky` through every new explanation, until they answer a
+  question about it correctly.
+
+Change only the concept the question tested; a question that touched one side issue leaves the status as it is. A missed
+concept that has no entry yet gets one, so a later review can find it.
 
 ## glossary.md
 
@@ -52,6 +63,25 @@ Sorted alphabetically. Each entry gives the term (abbreviations written out), it
 where it lives in the code, and the source of the meaning. Mark a meaning `inferred` when no source states it, and
 drop the mark once one does.
 
+## path.md
+
+```markdown
+# Learning path
+
+## Branch feat/ABC-123-refunds (split 2026-12-16)
+
+- [x] 1. The refund request, from the API to the saga: [lesson](lessons/2026-12-16-order-refunds.md)
+- [ ] 2. Settling refunds at night: the job that retries failed ones · entry: `SettleRefundsJob`
+- Mechanical, no lesson: 14 files renamed from `payment` to `payments`.
+
+## Project tour (2026-12-02)
+
+- [ ] 1. How a customer signs in: every other flow starts from the session · entry: `auth/`
+```
+
+One section per split topic or tour, newest first, with its lessons in order. Link a lesson when its file is written,
+and tick it when its wrap-up is sent. The **next lesson** is the first unticked one without a link, from the top.
+
 ## lessons/
 
 One file per lesson, named `<YYYY-MM-DD>-<topic-slug>.md`, where the slug is a few lowercase words joined by `-`.
@@ -60,7 +90,8 @@ Add `-2`, `-3`, … when the name is taken.
 ```markdown
 # Order refunds (branch feat/ABC-123-refunds)
 
-Date: 2026-12-16 · Level: medior · Topic: branch changes · Head: 3f2a9c1
+Date: 2026-12-16 · Level: medior · Topic: branch changes · Source: feat/ABC-123-refunds ·
+Head: 3f2a9c1 + uncommitted
 
 ## Walkthrough
 
@@ -72,7 +103,7 @@ Date: 2026-12-16 · Level: medior · Topic: branch changes · Head: 3f2a9c1
 - [ ] 3. Hierarchy: `RefundSaga` and its steps · teaches: `RefundSaga`, `PaymentGateway` interface · needs: Refund saga,
   billing module
 - [ ] 4. How it works (1/2): from the API (Application Programming Interface) call to the saga · teaches:
-  `RefundController` · needs: `RefundSaga`
+  `RefundController` · needs: `RefundSaga` · find it: the file that calls the payment provider
 - [ ] 5. How it works (2/2): the provider call and the ledger write · teaches: Ledger entry · needs: `PaymentGateway`
   interface, PSP
 - [ ] 6. Patterns and conventions: ports and adapters · teaches: ports and adapters · needs: `PaymentGateway` interface
@@ -91,10 +122,18 @@ Date: 2026-12-16 · Level: medior · Topic: branch changes · Head: 3f2a9c1
 **Walkthrough** is the plan the chat follows, one step per reply: each line is a step's number and short name, the
 concepts it `teaches`, and the concepts it `needs`, each of which an earlier step teaches, the profile holds, or the
 level assumes. Tick a step when its reply is sent, and add a `Covered:` line under it with the concepts and key facts
-the reply actually explained, including bridges and deeper detours. Check questions, quizzes, and recaps draw only on
-`Covered:` lines.
-A lesson with unticked steps is unfinished, and `/mentor-me continue` resumes the most recent one. **Head** is the
-short commit the lesson was studied at; a resume compares it with the current one.
+the reply actually explained, including bridges and deeper detours. Within the lesson, check questions, quizzes, and recaps draw only on `Covered:` lines. `find it` marks the step that ends with the lesson's
+"Find it yourself" question, and names what to find.
+
+**Quiz** is a line under the wrap-up step, added once a quiz starts: the open question's number and the concept behind
+each question asked, with its result (`right`, `wrong`, `skipped`, or `open`). For example:
+`- Quiz: question 3 of 4 open · asked: Refund saga (right), Ledger entry (wrong), PSP (open)`. It ends as `Quiz: done` or `Quiz: stopped`, with the
+results kept. A lesson with unticked steps or an open quiz is unfinished, and `/mentor-me continue` resumes the most
+recent one.
+
+**Source** is the branch, pull request (`PR 412`), or range the code was read from. **Head** is the short commit it was
+studied at, with `+ uncommitted` when the lesson also covers uncommitted work. A lesson that reads other repos lists
+each one's Head too, as in `billing-api: 91c02de`.
 
 The other sections hold the full lesson that the steps teach, with each diagram drawn in Mermaid instead of ASCII (a
 `classDiagram` for the hierarchy, a `flowchart` or `sequenceDiagram` for the flow), and the key code snippets, each
