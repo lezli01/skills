@@ -8,7 +8,7 @@ action in one numbered list, and push the OK items to the end. Use only plain Ma
 ````markdown
 ## keepup report: Claude Code
 
-**36 items checked** · 🔴 1 deprecated · 🟠 2 stale · 🟡 2 updates · ✅ 30 OK · ❔ 1 unknown · 👤 2 need you
+**36 items checked** · 🔴 1 deprecated · 🟠 2 stale · 🟡 2 updates · ✅ 30 OK · ❔ 1 unknown · 🔕 0 decided earlier · 👤 2 need you
 
 ### Actions
 
@@ -41,7 +41,9 @@ Apply all 5 actions, pick numbers (e.g. `1,4,5`), or none?
 
 ## Rules
 
-- **The counts are items and must add up**: deprecated + stale + updates + OK + unknown = items checked. 👤 counts actions
+- **The counts are items and must add up**: deprecated + stale + updates + OK + unknown + decided earlier = items
+  checked. Start from the check script's `counts` and move each item you settled. Leave 🔕 out when it is 0, and otherwise name
+  those items in one line, so the user can ask for them back. 👤 counts actions
   already included in those, so it stays out of the sum.
 - **One row per action.** When one fix covers several items (for example, one `npx skills update` updates many skills), list it
   once and name the items in **Item**. A locally modified skill always gets its own row, marked `choose`, saying that the
@@ -52,4 +54,7 @@ Apply all 5 actions, pick numbers (e.g. `1,4,5`), or none?
 - Name the agent in the title. List other installed agents in one closing line, as out of scope.
 - Order within each group: the agent itself first, then MCP servers, skills, plugins, helper CLIs, config.
 - Skip empty groups. When there is nothing to do, report the summary line and the OK list, and stop.
+- **Risky updates** get ⚠️ before the item name and their additions in **Why**, such as "adds a hook: `Stop: node x.mjs`". When there
+  are any, the closing question says that "all" leaves them out: "Apply all 5 (without ⚠️ #4), pick numbers, or none?"
+- Known vulnerabilities go first in their group, with the advisory linked: `https://osv.dev/vulnerability/<id>`.
 - Never show secret values. Refer to an env var or header by its name.

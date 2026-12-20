@@ -1,6 +1,7 @@
 # Checks
 
-How to decide each inventory item's status. Each section lists the commands to run and the signals that mean
+How to decide each inventory item's status. `scripts/check.mjs` already applies the version, deprecation, archive, and
+missing-file rules below; use this file for items it marks with `review`, for what it cannot see, and when Node.js is missing. Each section lists the commands to run and the signals that mean
 **Deprecated**, **Stale**, or **Update**. Agent-specific commands and paths are in [agents.md](agents.md).
 
 ## The agent

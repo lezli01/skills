@@ -486,6 +486,7 @@ const result = {
     duplicateInstalls: paths.length > 1 || undefined,
     version: version ? version.split("\n")[0] : null,
     npmPackage: agent.npm,
+    updateChannel: agent.id === "claude-code" ? readJson(h(".claude", "settings.json"))?.autoUpdatesChannel : undefined,
     configDirs: (agent.dirs || []).filter(isDir).map(tilde),
     settingsFiles: hookFiles.filter(exists).map((f) => ({ file: tilde(f), parses: readConfig(f) !== undefined })),
     instructionFiles: [...new Set((agent.instructions || []).filter(exists).map(tilde))],
@@ -522,7 +523,7 @@ if (agent.readsShared || linksShared) {
       file: tilde(f), version: lock.version,
       skills: entries.map(([n, s]) => {
         const dir = join(f.startsWith(PROJECT) && basename(f) === "skills-lock.json" ? p(".agents", "skills") : h(".agents", "skills"), n);
-        return { name: n, source: stripCredentials(s.source), sourceType: s.sourceType, updatedAt: s.updatedAt, dir: isDir(dir) ? tilde(dir) : null, locallyModified: isDir(dir) ? editedSinceInstall(dir, s) : null };
+        return { name: n, source: stripCredentials(s.source), sourceType: s.sourceType, url: stripCredentials(s.sourceUrl), ref: s.ref, skillPath: s.skillPath, updatedAt: s.updatedAt, dir: isDir(dir) ? tilde(dir) : null, locallyModified: isDir(dir) ? editedSinceInstall(dir, s) : null };
       }),
     });
   }
@@ -546,7 +547,7 @@ if (agent.plugins === "claude" && isDir(cpDir)) {
         enabled: enabled[id],
         // Built-in marketplaces are not in the file, so false means "confirm", not "orphaned".
         marketplaceInFile: Boolean(markets?.[id.slice(id.lastIndexOf("@") + 1)]),
-        installs: installs.map((e) => ({ scope: e.scope, version: e.version, gitCommitSha: e.gitCommitSha?.slice(0, 12), lastUpdated: e.lastUpdated, projectPath: tilde(e.projectPath), filesMissing: (e.installPath && !isDir(e.installPath)) || undefined })),
+        installs: installs.map((e) => ({ scope: e.scope, version: e.version, gitCommitSha: e.gitCommitSha?.slice(0, 12), lastUpdated: e.lastUpdated, projectPath: tilde(e.projectPath), dir: tilde(e.installPath), filesMissing: (e.installPath && !isDir(e.installPath)) || undefined })),
         provides: contents && { skills: contents.skills, hooks: contents.hooks.length, mcpServers: contents.mcp.map((m) => m.name) },
       };
     }),

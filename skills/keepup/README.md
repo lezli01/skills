@@ -63,9 +63,23 @@ Out of scope: Codex and Cursor are also installed. Run keepup inside each of the
 Apply all 6, pick numbers (e.g. 1,4), or none?
 ```
 
-Reply with `all`, a list of numbers, or `none`. Backups of every edited or removed file go to
+Reply with `all`, a list of numbers, or `none`. An update that adds a hook, script, permission, MCP server, or network address is
+marked ⚠️ with what it adds, and `all` leaves it out: you approve it by its number. Backups of every edited or removed file go to
 `~/.keepup-backups/<timestamp>/`, readable only by you. They can contain credentials from your config files, so delete them
 once everything works; keepup offers to remove the ones older than 30 days.
+
+You can also ask for one part, set decisions, or go back:
+
+```
+> only check my MCP servers
+> ignore #3 from now on
+> keep context7 on this version
+> remind me about #6 when the next version is out
+> undo the last keepup run
+```
+
+Decisions are kept in `~/.keepup.json` and apply in every project. A new deprecation or security advisory brings an ignored item
+back. Undoing restores files and folders; for package versions, keepup gives you the command that reinstalls the old one.
 
 ## What it checks
 
@@ -81,7 +95,7 @@ once everything works; keepup offers to remove the ones older than 30 days.
 ## Requirements
 
 - Node.js 18+ for the read-only inventory script. Without Node.js the agent builds the inventory by hand, which takes longer.
-- Network access to npm, PyPI, and GitHub for version and deprecation checks.
+- Network access to npm, PyPI, GitHub, and [osv.dev](https://osv.dev) (known vulnerabilities).
 - Optional: `gh` (archived-repo checks), `brew`, `uv`, `pipx`, `docker`, when your setup uses them.
 
 ## Supported platforms
@@ -103,6 +117,10 @@ audits whichever of them it runs in. In any other agent the script covers only t
   agents share (a skill in `~/.agents/skills`, a helper CLI) always asks you first.
 - Read-only until you approve. The inventory script prints only values it recognises as harmless and redacts the rest, so
   env vars, headers, and tokens stay out of the report.
+- The checks send the names of your packages and public skill repos to those services, never your config, and never contact
+  your MCP servers. Tell keepup which names are private (`@acme/*`) and it looks none of them up. Packages whose scope has its
+  own registry in `.npmrc` are only looked up there.
+- New versions are compared in a temp folder before you approve them, and nothing in them is run.
 - Every edited or removed file, and every skill folder it updates, is backed up first. Removed files are moved, not deleted.
 - A skill you changed since installing it is updated only if you choose to overwrite your edits.
 - Instruction files (`CLAUDE.md`, `AGENTS.md`, ...) are only edited with your approval of the exact change.
